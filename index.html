@@ -516,7 +516,7 @@
                 <span>10s</span>
                 <i data-lucide="rotate-cw" class="w-3.5 h-3.5" aria-hidden="true"></i>
               </button>
-              <button id="fullscreen-btn" type="button" title="全螢幕預覽（含置底字幕）" aria-label="全螢幕預覽（含字幕）" class="apple-btn px-2.5 py-1 rounded-lg bg-slate-900/[0.04] hover:bg-slate-900/[0.08] text-slate-700 border border-slate-900/[0.08] inline-flex items-center gap-1.5 text-[11px] font-medium">
+              <button id="fullscreen-btn" type="button" title="使用裝置播放器全螢幕播放" aria-label="使用裝置播放器全螢幕播放" class="apple-btn px-2.5 py-1 rounded-lg bg-slate-900/[0.04] hover:bg-slate-900/[0.08] text-slate-700 border border-slate-900/[0.08] inline-flex items-center gap-1.5 text-[11px] font-medium">
                 <i data-lucide="maximize-2" class="w-3.5 h-3.5" aria-hidden="true"></i>
                 <span>全螢幕</span>
               </button>
@@ -524,7 +524,7 @@
           </div>
 
           <div id="player-stage" class="relative bg-black aspect-video flex items-center justify-center overflow-hidden">
-            <video id="main-video" controls controlsList="nodownload nofullscreen" playsinline preload="metadata" width="1280" height="720" aria-label="多語言影片主預覽播放器" class="w-full h-full object-contain"></video>
+            <video id="main-video" controls controlsList="nodownload" preload="metadata" width="1280" height="720" aria-label="多語言影片主預覽播放器" class="w-full h-full object-contain"></video>
             <video id="audio-sync-player" playsinline preload="metadata" aria-hidden="true" class="hidden"></video>
 
             <!-- Seek HUD Feedback -->
@@ -603,7 +603,7 @@
           <span class="w-5 h-5 rounded-full bg-[#0066cc] text-white text-[11px] font-semibold flex items-center justify-center shrink-0 mt-0.5">3</span>
           <div>
             <p class="font-semibold text-slate-900">快進／快退 10 秒與全螢幕字幕</p>
-            <p class="text-xs text-slate-600 mt-0.5">點擊播放器右上方的 <strong>10s</strong> 按鈕（或按鍵盤 <kbd class="px-1.5 py-0.5 rounded bg-white border border-slate-300 text-[11px]">J</kbd> / <kbd class="px-1.5 py-0.5 rounded bg-white border border-slate-300 text-[11px]">L</kbd>）可快退或快進 10 秒；點擊「全螢幕」可連同置底字幕一起放大預覽。</p>
+            <p class="text-xs text-slate-600 mt-0.5">點擊播放器右上方的 <strong>10s</strong> 按鈕（或按鍵盤 <kbd class="px-1.5 py-0.5 rounded bg-white border border-slate-300 text-[11px]">J</kbd> / <kbd class="px-1.5 py-0.5 rounded bg-white border border-slate-300 text-[11px]">L</kbd>）可快退或快進 10 秒；手機會使用裝置原生影片播放器全螢幕播放，字幕由原生字幕軌道顯示。</p>
           </div>
         </li>
       </ol>
@@ -1405,8 +1405,8 @@
           const exit = document.exitFullscreen || document.webkitExitFullscreen;
           if (exit) Promise.resolve(exit.call(document)).catch(() => {});
         } else {
-          const req = el.playerStage.requestFullscreen || el.playerStage.webkitRequestFullscreen;
-          if (req) Promise.resolve(req.call(el.playerStage)).catch(() => {});
+          const target = (typeof el.mainVideo.webkitEnterFullscreen === 'function' || el.mainVideo.requestFullscreen || el.mainVideo.webkitRequestFullscreen) ? el.mainVideo : el.playerStage; const req = target.webkitEnterFullscreen || target.requestFullscreen || target.webkitRequestFullscreen;
+          if (req) Promise.resolve(req.call(target)).catch(() => {});
         }
       }
 
