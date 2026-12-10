@@ -312,6 +312,42 @@
       background: rgba(15, 23, 42, 0.18);
       border-radius: 999px;
     }
+
+    /* 原生 <dialog> 教學視窗樣式（遵循 Modern Web Guidance） */
+    dialog:modal {
+      overscroll-behavior: contain;
+    }
+    dialog::backdrop {
+      overflow: hidden;
+      overscroll-behavior: contain;
+      background: rgba(15, 23, 42, 0.36);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+    }
+    dialog.tutorial-dialog {
+      margin: auto;
+      max-width: min(92vw, 520px);
+      width: 100%;
+      padding: 0;
+      border-radius: 1.25rem;
+      border: 1px solid rgba(15, 23, 42, 0.09);
+      background: rgba(255, 255, 255, 0.96);
+      color: #111827;
+      box-shadow: 0 24px 60px rgba(15, 23, 42, 0.18);
+    }
+
+    /* 快進／快退即時視覺回饋 */
+    #seek-hud {
+      transition: opacity 180ms ease, transform 180ms ease;
+    }
+    #seek-hud.is-visible {
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1);
+    }
+    #seek-hud:not(.is-visible) {
+      opacity: 0;
+      transform: translate(-50%, -50%) scale(0.94);
+    }
   </style>
 </head>
 <body class="min-h-screen selection:bg-[#0066cc]/15 selection:text-[#111827]">
@@ -332,7 +368,11 @@
         </div>
       </div>
 
-      <div class="flex items-center gap-2.5 shrink-0">
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="open-tutorial-btn" type="button" class="apple-btn inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-slate-900/[0.04] hover:bg-slate-900/[0.08] text-slate-700 border border-slate-900/[0.08]">
+          <i data-lucide="help-circle" class="w-3.5 h-3.5 text-[#0066cc]" aria-hidden="true"></i>
+          <span>使用教學</span>
+        </button>
         <span id="status-badge" class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium bg-slate-900/[0.04] text-slate-700 border border-slate-900/[0.08]">
           <span id="status-dot" class="w-1.5 h-1.5 rounded-full bg-[#30d158]"></span>
           <span id="status-text">即時串流就緒</span>
@@ -456,9 +496,7 @@
           />
         </div>
 
-        <p class="text-[11px] text-slate-500 leading-relaxed pt-1">
-          當聲音與畫面選擇不同軌道時，播放器會自動靜音主畫面並即時對齊時間軸。
-        </p>
+
       </aside>
       <!-- Right Column: Preview Player + Track List -->
       <section class="space-y-4 min-w-0">
@@ -468,10 +506,18 @@
             <div class="flex items-center gap-2.5 min-w-0">
               <span id="player-mix-label" class="text-xs font-medium text-slate-700 truncate">尚未載入影片，請貼上 JW.org 連結</span>
             </div>
-            <div class="flex items-center gap-2 shrink-0">
-              <span id="sync-indicator" class="hidden text-[11px] px-2.5 py-0.5 rounded-full bg-[#30d158]/15 text-[#15803d] border border-[#30d158]/30 font-medium">雙軌同步中</span>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <span id="sync-indicator" class="hidden text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium mr-1">雙軌同步中</span>
+              <button id="seek-back-btn" type="button" disabled title="快退 10 秒（快捷鍵 J）" aria-label="快退 10 秒" class="apple-btn px-2.5 py-1 rounded-lg bg-slate-900/[0.04] hover:bg-slate-900/[0.08] disabled:opacity-35 disabled:pointer-events-none text-slate-700 border border-slate-900/[0.08] inline-flex items-center gap-1 text-[11px] font-medium tabular-nums">
+                <i data-lucide="rotate-ccw" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                <span>10s</span>
+              </button>
+              <button id="seek-fwd-btn" type="button" disabled title="快進 10 秒（快捷鍵 L）" aria-label="快進 10 秒" class="apple-btn px-2.5 py-1 rounded-lg bg-slate-900/[0.04] hover:bg-slate-900/[0.08] disabled:opacity-35 disabled:pointer-events-none text-slate-700 border border-slate-900/[0.08] inline-flex items-center gap-1 text-[11px] font-medium tabular-nums">
+                <span>10s</span>
+                <i data-lucide="rotate-cw" class="w-3.5 h-3.5" aria-hidden="true"></i>
+              </button>
               <button id="fullscreen-btn" type="button" title="全螢幕預覽（含置底字幕）" aria-label="全螢幕預覽（含字幕）" class="apple-btn px-2.5 py-1 rounded-lg bg-slate-900/[0.04] hover:bg-slate-900/[0.08] text-slate-700 border border-slate-900/[0.08] inline-flex items-center gap-1.5 text-[11px] font-medium">
-                <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
+                <i data-lucide="maximize-2" class="w-3.5 h-3.5" aria-hidden="true"></i>
                 <span>全螢幕</span>
               </button>
             </div>
@@ -480,6 +526,9 @@
           <div id="player-stage" class="relative bg-black aspect-video flex items-center justify-center overflow-hidden">
             <video id="main-video" controls controlsList="nodownload nofullscreen" playsinline preload="metadata" width="1280" height="720" aria-label="多語言影片主預覽播放器" class="w-full h-full object-contain"></video>
             <video id="audio-sync-player" playsinline preload="metadata" aria-hidden="true" class="hidden"></video>
+
+            <!-- Seek HUD Feedback -->
+            <div id="seek-hud" aria-hidden="true" class="pointer-events-none absolute top-1/2 left-1/2 z-30 px-4 py-2 rounded-full bg-slate-900/80 backdrop-blur-md text-white text-xs sm:text-sm font-semibold tabular-nums border border-white/15 shadow-lg"></div>
 
             <!-- Bottom-Anchored Subtitle Pill -->
             <div id="subtitle-overlay">
@@ -516,6 +565,56 @@
 
     </div>
   </main>
+
+  <!-- Native Modal Tutorial Dialog -->
+  <dialog id="tutorial-dialog" closedby="any" aria-labelledby="tutorial-title" class="tutorial-dialog">
+    <form method="dialog" class="p-5 sm:p-6 space-y-4">
+      <div class="flex items-start justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-xl bg-sky-50 border border-sky-200 text-[#0066cc] flex items-center justify-center shrink-0">
+            <i data-lucide="book-open" class="w-4 h-4" aria-hidden="true"></i>
+          </div>
+          <div>
+            <h1 id="tutorial-title" class="text-base font-semibold text-slate-900 title-optical">使用教學</h1>
+            <p class="text-xs text-slate-500">免下載影片，即時混搭不同語言軌道</p>
+          </div>
+        </div>
+        <button type="submit" value="close" aria-label="關閉教學視窗" class="apple-btn p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors">
+          <i data-lucide="x" class="w-4 h-4" aria-hidden="true"></i>
+        </button>
+      </div>
+
+      <ol class="space-y-2.5 text-xs sm:text-sm text-slate-700">
+        <li class="flex gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200/70">
+          <span class="w-5 h-5 rounded-full bg-[#0066cc] text-white text-[11px] font-semibold flex items-center justify-center shrink-0 mt-0.5">1</span>
+          <div>
+            <p class="font-semibold text-slate-900">貼上 JW.org 影片連結</p>
+            <p class="text-xs text-slate-600 mt-0.5">支援 <code class="px-1 py-0.5 rounded bg-slate-200/70 text-[11px]">finder?wtlocale=...&lank=...</code> 或 <code class="px-1 py-0.5 rounded bg-slate-200/70 text-[11px]">/library/videos/...</code> 網址，亦可點擊「載入範例」或「同影片快速加入」新增多國語言。</p>
+          </div>
+        </li>
+        <li class="flex gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200/70">
+          <span class="w-5 h-5 rounded-full bg-[#0066cc] text-white text-[11px] font-semibold flex items-center justify-center shrink-0 mt-0.5">2</span>
+          <div>
+            <p class="font-semibold text-slate-900">自由混搭畫面、聲音與字幕</p>
+            <p class="text-xs text-slate-600 mt-0.5">在左側面板可分別選擇不同語言的畫面、畫質、聲音與字幕；當聲音與畫面不同軌時，播放器會自動靜音主畫面並同步時間軸，字幕大小支援 12px–40px 滑桿微調。</p>
+          </div>
+        </li>
+        <li class="flex gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200/70">
+          <span class="w-5 h-5 rounded-full bg-[#0066cc] text-white text-[11px] font-semibold flex items-center justify-center shrink-0 mt-0.5">3</span>
+          <div>
+            <p class="font-semibold text-slate-900">快進／快退 10 秒與全螢幕字幕</p>
+            <p class="text-xs text-slate-600 mt-0.5">點擊播放器右上方的 <strong>10s</strong> 按鈕（或按鍵盤 <kbd class="px-1.5 py-0.5 rounded bg-white border border-slate-300 text-[11px]">J</kbd> / <kbd class="px-1.5 py-0.5 rounded bg-white border border-slate-300 text-[11px]">L</kbd>）可快退或快進 10 秒；點擊「全螢幕」可連同置底字幕一起放大預覽。</p>
+          </div>
+        </li>
+      </ol>
+
+      <div class="flex items-center justify-end pt-1">
+        <button type="submit" value="confirm" autofocus class="apple-btn px-4 py-2 rounded-xl bg-[#0066cc] hover:bg-[#0055b3] text-white text-xs sm:text-sm font-medium shadow-sm">
+          開始使用
+        </button>
+      </div>
+    </form>
+  </dialog>
 
   <script>
     document.addEventListener('DOMContentLoaded', () => {
@@ -587,6 +686,11 @@
         playerMixLabel: document.getElementById('player-mix-label'),
         syncIndicator: document.getElementById('sync-indicator'),
         fullscreenBtn: document.getElementById('fullscreen-btn'),
+        seekBackBtn: document.getElementById('seek-back-btn'),
+        seekFwdBtn: document.getElementById('seek-fwd-btn'),
+        seekHud: document.getElementById('seek-hud'),
+        openTutorialBtn: document.getElementById('open-tutorial-btn'),
+        tutorialDialog: document.getElementById('tutorial-dialog'),
         mainVideo: document.getElementById('main-video'),
         audioSync: document.getElementById('audio-sync-player'),
         subtitleText: document.getElementById('subtitle-text'),
@@ -893,11 +997,15 @@
           el.audioSync.removeAttribute('src');
           el.subtitleText.textContent = '';
           el.syncIndicator.classList.add('hidden');
+          el.seekBackBtn.disabled = true;
+          el.seekFwdBtn.disabled = true;
           el.playerMixLabel.textContent = '尚未載入影片，請貼上 JW.org 連結';
           return;
         }
 
         el.playerEmpty.classList.add('hidden');
+        el.seekBackBtn.disabled = false;
+        el.seekFwdBtn.disabled = false;
         const wasPlaying = !el.mainVideo.paused && !el.mainVideo.ended;
         const savedTime = preserveTime ? (el.mainVideo.currentTime || 0) : 0;
 
@@ -1323,6 +1431,69 @@
         isNativeVideoFullscreen = false;
         if (nativeTextTrack) nativeTextTrack.mode = 'hidden';
       });
+
+      // 快進 / 快退 10 秒 + 雙軌同步與視覺回饋
+      let seekHudTimer = null;
+      function showSeekHud(delta) {
+        if (!el.seekHud) return;
+        el.seekHud.textContent = delta < 0 ? `↺ 快退 ${Math.abs(delta)} 秒` : `↻ 快進 ${delta} 秒`;
+        el.seekHud.classList.add('is-visible');
+        clearTimeout(seekHudTimer);
+        seekHudTimer = setTimeout(() => el.seekHud.classList.remove('is-visible'), 650);
+      }
+
+      function seekBy(delta) {
+        if (!el.mainVideo.src) return;
+        const duration = Number.isFinite(el.mainVideo.duration) ? el.mainVideo.duration : Infinity;
+        const target = Math.min(duration, Math.max(0, (el.mainVideo.currentTime || 0) + delta));
+        el.mainVideo.currentTime = target;
+        if (isSeparateAudio() && el.audioSync.src) {
+          el.audioSync.currentTime = target;
+        }
+        updateSubtitleAtTime(target);
+        showSeekHud(delta);
+        announceText(delta < 0 ? `已快退 ${Math.abs(delta)} 秒` : `已快進 ${delta} 秒`);
+      }
+
+      el.seekBackBtn.addEventListener('click', () => seekBy(-10));
+      el.seekFwdBtn.addEventListener('click', () => seekBy(10));
+
+      document.addEventListener('keydown', (e) => {
+        if (e.metaKey || e.ctrlKey || e.altKey) return;
+        const tag = document.activeElement?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+        if (el.tutorialDialog?.open) return;
+        if (e.key === 'j' || e.key === 'J') {
+          e.preventDefault();
+          seekBy(-10);
+        } else if (e.key === 'l' || e.key === 'L') {
+          e.preventDefault();
+          seekBy(10);
+        }
+      });
+
+      // 原生 <dialog> 教學視窗（含 Safari closedby="any" 降級支援）
+      if (el.openTutorialBtn && el.tutorialDialog) {
+        el.openTutorialBtn.addEventListener('click', () => {
+          el.tutorialDialog.showModal();
+        });
+        el.tutorialDialog.addEventListener('close', () => {
+          el.tutorialDialog.returnValue = '';
+        });
+        if (!('closedBy' in HTMLDialogElement.prototype)) {
+          const isOutside = (ev, dlg) => {
+            const r = dlg.getBoundingClientRect();
+            return ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom;
+          };
+          let pressedOutside = false;
+          el.tutorialDialog.addEventListener('pointerdown', (ev) => {
+            pressedOutside = isOutside(ev, el.tutorialDialog);
+          });
+          el.tutorialDialog.addEventListener('pointerup', (ev) => {
+            if (pressedOutside && isOutside(ev, el.tutorialDialog)) el.tutorialDialog.close();
+          });
+        }
+      }
 
       function isSeparateAudio() {
         return state.audioTrackId && state.videoTrackId && state.audioTrackId !== state.videoTrackId;
