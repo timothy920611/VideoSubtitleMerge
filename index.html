@@ -59,7 +59,7 @@
         <div>
           <h1 class="text-xl sm:text-2xl font-bold text-white tracking-tight">雙語影片字幕與音軌合併工具</h1>
           <p class="text-xs sm:text-sm text-slate-400 mt-0.5">
-            在瀏覽器本地合併兩種語言影片的字幕與音軌（免上傳伺服器），輸出可自由切換語言的 MP4 / MKV。支援一次選多支影片批次處理。
+            在瀏覽器本地合併兩種語言影片的字幕與音軌（免上傳伺服器），輸出可自由切換語言的 MP4 / MKV。支援一次選多支影片批次處理。<span class="text-slate-600">（版本 v5）</span>
           </p>
         </div>
       </div>
@@ -938,10 +938,14 @@
 
       function buildFFmpegArgs(pathA, pathB, extSubAPath, extSubBPath, outFileName, probeA, probeB, totalSize) {
         const fmt = el.outputFormat.value;
-        const langA = el.langA.value || 'chi';
-        const labelA = (el.labelA.value || langA).trim();
-        const langB = el.langB.value || 'eng';
-        const labelB = (el.labelB.value || langB).trim();
+        // MP4 / QuickTime 使用 ISO 639-2/T 語言碼（中文是 zho，不是 chi）
+        const mapLang = (c) => (fmt === 'mp4' && c === 'chi') ? 'zho' : c;
+        const rawLangA = el.langA.value || 'chi';
+        const rawLangB = el.langB.value || 'eng';
+        const langA = mapLang(rawLangA);
+        const labelA = (el.labelA.value || rawLangA).trim();
+        const langB = mapLang(rawLangB);
+        const labelB = (el.labelB.value || rawLangB).trim();
 
         const args = ['-i', pathA, '-i', pathB];
         let nextInputIdx = 2;
@@ -1030,6 +1034,8 @@
         const sDef = pickDefault(subTracks);
         subTracks.forEach(t => dispArgs.push(`-disposition:s:${t.idx}`, t === sDef ? 'default' : '0'));
         args.push(...dispArgs);
+        const audioDefIdx = aDef ? aDef.idx : -1;
+        const subDefIdx = sDef ? sDef.idx : -1;
 
         const totalInputSize = totalSize != null ? totalSize : (state.fileA ? state.fileA.size : 0) + (state.fileB ? state.fileB.size : 0);
         if (fmt === 'mp4' && totalInputSize < 400 * 1024 * 1024) {
@@ -1037,7 +1043,56 @@
           args.push('-movflags', '+faststart');
         }
         args.push('-y', outFileName);
-        return { args, audioOutIdx, subOutIdx };
+        return { args, audioOutIdx, subOutIdx, audioDefIdx, subDefIdx, defLang };
+      }
+
+      // 直接改寫 MP4 的 tkhd：音軌同一切換群組(1)、字幕同一切換群組(2)，
+      // 只有預設那條啟用，其餘停用。QuickTime 靠這兩個欄位決定「擇一播放」與選單。
+      function patchMp4Tracks(u8, audioDef, subDef) {
+        try {
+          const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+          const tp = (o) => String.fromCharCode(u8[o], u8[o + 1], u8[o + 2], u8[o + 3]);
+          const kids = (start, end) => {
+            const out = [];
+            let o = start;
+            while (o + 8 <= end) {
+              let size = dv.getUint32(o);
+              let hdr = 8;
+              if (size === 1) { size = Number(dv.getBigUint64(o + 8)); hdr = 16; }
+              else if (size === 0) size = end - o;
+              if (size < hdr || o + size > end) break;
+              out.push({ t: tp(o + 4), o, size, hdr });
+              o += size;
+            }
+            return out;
+          };
+          const moov = kids(0, u8.length).find(b => b.t === 'moov');
+          if (!moov) return { patched: false, reason: 'no moov' };
+          let a = 0, sIdx = 0, n = 0;
+          for (const trak of kids(moov.o + moov.hdr, moov.o + moov.size).filter(b => b.t === 'trak')) {
+            const k = kids(trak.o + trak.hdr, trak.o + trak.size);
+            const tkhd = k.find(b => b.t === 'tkhd');
+            const mdia = k.find(b => b.t === 'mdia');
+            if (!tkhd || !mdia) continue;
+            const hdlr = kids(mdia.o + mdia.hdr, mdia.o + mdia.size).find(b => b.t === 'hdlr');
+            if (!hdlr) continue;
+            const handler = tp(hdlr.o + hdlr.hdr + 8);
+            const ver = u8[tkhd.o + tkhd.hdr];
+            const flagsLow = tkhd.o + tkhd.hdr + 3;
+            const altOff = tkhd.o + tkhd.hdr + 4 + (ver === 1 ? 32 : 20) + 8 + 2;
+            let enabled;
+            let group;
+            if (handler === 'soun') { enabled = (a === audioDef); group = 1; a++; }
+            else if (handler === 'sbtl' || handler === 'text' || handler === 'subt') { enabled = (sIdx === subDef); group = 2; sIdx++; }
+            else continue;
+            u8[flagsLow] = enabled ? (u8[flagsLow] | 1) : (u8[flagsLow] & ~1);
+            dv.setUint16(altOff, group);
+            n++;
+          }
+          return { patched: n > 0, tracks: n };
+        } catch (e) {
+          return { patched: false, reason: String(e && e.message || e) };
+        }
       }
 
       function updateCliPreview() {
@@ -1139,7 +1194,7 @@
             tmpFiles.push(extBPath);
           }
 
-          const { args, audioOutIdx, subOutIdx } = buildFFmpegArgs(pathA, pathB, extAPath, extBPath, outFileName, pa, pb, fileA.size + fileB.size);
+          const { args, audioOutIdx, subOutIdx, audioDefIdx, subDefIdx, defLang } = buildFFmpegArgs(pathA, pathB, extAPath, extBPath, outFileName, pa, pb, fileA.size + fileB.size);
           if (audioOutIdx === 0 && subOutIdx === 0) {
             throw new Error('沒有任何可合併的音軌或字幕軌，請檢查勾選項目或確認影片內含字幕。');
           }
@@ -1165,13 +1220,17 @@
 
           step('正在產生下載檔案...', 99);
           const data = await ffmpeg.readFile(outFileName);
+          if (fmt === 'mp4') {
+            const pr = patchMp4Tracks(data, audioDefIdx, subDefIdx);
+            appendLog(`[PATCH] MP4 軌道標記：${pr.patched ? `已設定 ${pr.tracks} 條軌道（音軌/字幕擇一）` : '略過（' + (pr.reason || '無可修改軌道') + '）'}`);
+          }
           const mime = fmt === 'mp4' ? 'video/mp4' : 'video/x-matroska';
           const blob = new Blob([data.buffer], { type: mime });
           const url = URL.createObjectURL(blob);
           state.outputUrls.push(url);
 
           const baseName = fileA.name.replace(/\.[^.]+$/, '');
-          return { url, size: blob.size, fmt, audioOutIdx, subOutIdx, downloadName: `${baseName}_bilingual.${fmt}` };
+          return { url, size: blob.size, fmt, audioOutIdx, subOutIdx, defLang, downloadName: `${baseName}_bilingual.${fmt}` };
         } catch (err) {
           const msg = String(err?.message || err);
           if (running || /abort|memory|out of bounds|OOM|terminated/i.test(msg)) {
@@ -1222,7 +1281,7 @@
             });
             el.downloadLink.href = r.url;
             el.downloadLink.download = r.downloadName;
-            el.resultMeta.textContent = `檔案名稱：${r.downloadName}（${formatBytes(r.size)}）｜包含 ${r.audioOutIdx} 條音軌、${r.subOutIdx} 條字幕軌`;
+            el.resultMeta.textContent = `檔案名稱：${r.downloadName}（${formatBytes(r.size)}）｜包含 ${r.audioOutIdx} 條音軌、${r.subOutIdx} 條字幕軌｜預設播放：影片 ${r.defLang} 的語言（其餘在播放器選單切換，不會同時播放）`;
             setBar('合併完成！', 100);
             el.progressSpinner.classList.add('hidden');
             el.resultBox.classList.remove('hidden');
