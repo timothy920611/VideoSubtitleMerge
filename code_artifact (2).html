@@ -1,0 +1,1360 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>多語言影片字幕與音軌合併工具</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@ffmpeg/util@0.12.1/dist/umd/index.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-void: #0d0e11;
+      --bg-panel: #14161b;
+      --bg-well: #0a0b0e;
+      --border-hairline: #242832;
+      --border-strong: #343a48;
+      --ink-primary: #f2efe9;
+      --ink-muted: #8b909e;
+      --accent-amber: #f0a500;
+      --accent-teal: #2dd4bf;
+    }
+    body {
+      font-family: 'Space Grotesk', 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--bg-void);
+      color: var(--ink-primary);
+    }
+    .font-mono-tech {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    .studio-panel {
+      background-color: var(--bg-panel);
+      border: 1px solid var(--border-hairline);
+    }
+    .studio-well {
+      background-color: var(--bg-well);
+      border: 1px solid var(--border-hairline);
+    }
+    .drop-zone {
+      background-color: var(--bg-well);
+      border: 1.5px dashed var(--border-strong);
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+    .drop-zone:hover {
+      border-color: #525b70;
+    }
+    .drop-zone.drag-over {
+      border-color: var(--accent-amber);
+      background-color: rgba(240, 165, 0, 0.06);
+    }
+    .tactile-press:active {
+      transform: scale(0.99);
+      transition: transform 90ms ease-out;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .tactile-press:active { transform: none !important; }
+      * { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+    }
+    /* 確保預覽播放器字幕顯示在畫面下方，不出現在畫面中間 */
+    #preview-video::cue {
+      font-size: 0.95rem;
+      line-height: 1.45;
+      background-color: rgba(0, 0, 0, 0.78);
+      color: #f2efe9;
+    }
+    #preview-video::-webkit-media-text-track-container {
+      position: absolute;
+      top: auto !important;
+      bottom: 44px !important;
+      left: 0;
+      right: 0;
+      height: auto !important;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      align-items: center;
+      pointer-events: none;
+    }
+    #preview-video::-webkit-media-text-track-display {
+      position: relative !important;
+      top: auto !important;
+      bottom: 0 !important;
+      transform: none !important;
+    }
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0a0b0e;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #2b303c;
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #3e4556;
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-amber-500/30 selection:text-amber-100">
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+
+  <div class="max-w-6xl mx-auto px-4 sm:px-6 py-5 sm:py-7 space-y-6">
+    <!-- Top Studio Header -->
+    <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-5 border-b border-[#242832]">
+      <div class="flex items-start gap-3.5">
+        <div class="w-10 h-10 rounded-lg bg-[#f0a500] text-[#0d0e11] flex items-center justify-center shrink-0">
+          <i data-lucide="layers" class="w-5 h-5 stroke-[2.2]"></i>
+        </div>
+        <div class="max-w-2xl">
+          <div class="flex items-center gap-2.5 flex-wrap">
+            <h1 class="text-lg sm:text-xl font-bold text-[#f2efe9] tracking-tight">多語言影片字幕與音軌合併工具</h1>
+            <span class="font-mono-tech text-[11px] px-1.5 py-0.5 rounded bg-[#1d2028] text-[#8b909e] border border-[#2b303c]">v7</span>
+          </div>
+          <p class="text-xs sm:text-sm text-[#8b909e] mt-1 leading-relaxed">
+            將同一支影片的不同語言版本拖入單一上傳區，自動辨識語系後無損合併成可自由切換音軌與字幕的檔案。
+          </p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <span id="engine-badge" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium bg-[#14161b] text-[#d4d1cb] border border-[#242832]">
+          <span id="engine-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+          <span id="engine-status-text">FFmpeg 引擎待命</span>
+        </span>
+      </div>
+    </header>
+
+    <!-- Main Workbench: Single Upload + Track List (Left) + Muxing Inspector (Right) -->
+    <div class="grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-6 items-start">
+      <!-- Left Column: Single Upload Zone + Detected Language Tracks -->
+      <section class="space-y-4 min-w-0">
+        <!-- Single Unified Upload Area -->
+        <label id="unified-drop-zone" for="unified-file-input" class="drop-zone tactile-press cursor-pointer rounded-xl px-5 py-6 flex flex-col sm:flex-row items-center justify-between gap-4">
+          <input id="unified-file-input" type="file" multiple accept="video/*,.mp4,.mkv,.mov,.m4v,.webm" class="hidden" />
+          <div class="flex items-center gap-4 min-w-0">
+            <div class="w-11 h-11 rounded-lg bg-[#14161b] border border-[#242832] flex items-center justify-center shrink-0 text-[#f0a500]">
+              <i data-lucide="upload" class="w-5 h-5"></i>
+            </div>
+            <div class="min-w-0">
+              <p class="text-sm sm:text-base font-semibold text-[#f2efe9]">拖曳或點擊上傳影片（可一次多選或陸續加入）</p>
+              <p class="text-xs text-[#8b909e] mt-0.5">上傳後會自動偵測串流與語言代碼，下方可直接重新命名（.mp4 / .mkv / .mov / .webm）</p>
+            </div>
+          </div>
+          <span class="px-4 py-2 rounded-lg bg-[#1a1d24] hover:bg-[#222630] border border-[#2b303c] text-xs font-medium text-[#f2efe9] shrink-0">
+            選擇影片檔案
+          </span>
+        </label>
+
+        <!-- Language Track List Header -->
+        <div class="flex items-center justify-between gap-3 pt-1">
+          <div class="flex items-center gap-2.5">
+            <h2 class="text-sm sm:text-base font-semibold text-[#f2efe9]">已載入的語言軌道</h2>
+            <span id="lang-count-badge" class="font-mono-tech px-2 py-0.5 rounded text-xs bg-[#14161b] text-[#8b909e] border border-[#242832]">0 軌</span>
+          </div>
+          <button id="clear-all-btn" type="button" class="hidden text-xs text-[#8b909e] hover:text-rose-400 transition-colors flex items-center gap-1">
+            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            <span>全部清除</span>
+          </button>
+        </div>
+
+        <!-- Dynamic Language Track List -->
+        <div id="language-list" class="space-y-2.5"></div>
+      </section>
+
+      <!-- Right Column: Sticky Muxing Inspector -->
+      <aside class="studio-panel rounded-xl p-4 sm:p-5 space-y-4 lg:sticky lg:top-6">
+        <div class="flex items-center justify-between border-b border-[#242832] pb-3">
+          <h2 class="text-sm font-semibold text-[#f2efe9] flex items-center gap-2">
+            <i data-lucide="sliders-horizontal" class="w-4 h-4 text-[#f0a500]"></i>
+            合併與輸出設定
+          </h2>
+          <span class="font-mono-tech text-[11px] text-[#2dd4bf]">Stream Copy</span>
+        </div>
+
+        <!-- Live Track Summary -->
+        <div class="studio-well rounded-lg p-3 grid grid-cols-3 gap-2 text-center">
+          <div>
+            <div class="text-[11px] text-[#8b909e]">已載入</div>
+            <div id="summary-loaded" class="font-mono-tech text-sm font-semibold text-[#f2efe9] mt-0.5">0 檔</div>
+          </div>
+          <div class="border-x border-[#242832]">
+            <div class="text-[11px] text-[#8b909e]">音軌數</div>
+            <div id="summary-audio" class="font-mono-tech text-sm font-semibold text-[#2dd4bf] mt-0.5">0</div>
+          </div>
+          <div>
+            <div class="text-[11px] text-[#8b909e]">字幕數</div>
+            <div id="summary-sub" class="font-mono-tech text-sm font-semibold text-[#f0a500] mt-0.5">0</div>
+          </div>
+        </div>
+
+        <!-- Video Source -->
+        <div class="space-y-1.5">
+          <label for="video-source" class="block text-xs font-medium text-[#c5c8d1]">影像畫面來源</label>
+          <select id="video-source" class="w-full bg-[#0a0b0e] border border-[#2b303c] rounded-lg px-3 py-2 text-xs text-[#f2efe9] focus:outline-none focus:border-[#f0a500]"></select>
+        </div>
+
+        <!-- Default Language -->
+        <div class="space-y-1.5">
+          <label for="default-lang" class="block text-xs font-medium text-[#c5c8d1]">預設播放語言（音軌與字幕擇一）</label>
+          <select id="default-lang" class="w-full bg-[#0a0b0e] border border-[#2b303c] rounded-lg px-3 py-2 text-xs text-[#f2efe9] focus:outline-none focus:border-[#f0a500]"></select>
+        </div>
+
+        <!-- Output Format -->
+        <div class="space-y-1.5">
+          <label for="output-format" class="block text-xs font-medium text-[#c5c8d1]">輸出容器格式</label>
+          <select id="output-format" class="w-full bg-[#0a0b0e] border border-[#2b303c] rounded-lg px-3 py-2 text-xs text-[#f2efe9] focus:outline-none focus:border-[#f0a500]">
+            <option value="mp4">MP4 (.mp4) — 跨平台 / QuickTime / Apple</option>
+            <option value="mkv">MKV (.mkv) — VLC / PotPlayer / IINA 推薦</option>
+          </select>
+        </div>
+
+        <!-- Primary & Secondary Actions -->
+        <div class="space-y-2.5 pt-2 border-t border-[#242832]">
+          <button id="merge-btn" type="button" class="w-full px-4 py-2.5 rounded-lg bg-[#f0a500] hover:bg-[#ffba1a] text-[#0d0e11] text-sm font-bold transition-colors flex items-center justify-center gap-2 disabled:opacity-35 disabled:cursor-not-allowed">
+            <i data-lucide="merge" class="w-4 h-4"></i>
+            <span>合併成可切換檔案並下載</span>
+          </button>
+
+          <div class="grid grid-cols-2 gap-2">
+            <button id="probe-btn" type="button" class="px-3 py-2 rounded-lg bg-[#1a1d24] hover:bg-[#222630] text-[#d4d1cb] text-xs font-medium border border-[#2b303c] transition-colors flex items-center justify-center gap-1.5 disabled:opacity-35 disabled:cursor-not-allowed">
+              <i data-lucide="search" class="w-3.5 h-3.5"></i>
+              <span>重新偵測</span>
+            </button>
+            <button id="copy-cli-btn" type="button" class="px-3 py-2 rounded-lg bg-[#1a1d24] hover:bg-[#222630] text-[#d4d1cb] text-xs font-medium border border-[#2b303c] transition-colors flex items-center justify-center gap-1.5">
+              <i data-lucide="terminal" class="w-3.5 h-3.5"></i>
+              <span>本機指令</span>
+            </button>
+          </div>
+        </div>
+
+        <p class="text-[11px] text-[#8b909e] leading-relaxed">
+          採用無損封裝，不重新編碼畫質，完整保留原始解析度與幀率。
+        </p>
+      </aside>
+    </div>
+
+    <!-- Progress & Result Panel -->
+    <section id="progress-panel" class="hidden studio-panel rounded-xl p-4 sm:p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <div id="progress-spinner" class="w-4 h-4 border-2 border-[#f0a500] border-t-transparent rounded-full animate-spin"></div>
+          <span id="progress-title" class="text-sm font-semibold text-[#f2efe9]">正在處理影片...</span>
+        </div>
+        <span id="progress-pct" class="font-mono-tech text-xs text-[#f0a500]">0%</span>
+      </div>
+
+      <div class="w-full h-2 bg-[#0a0b0e] rounded-full overflow-hidden border border-[#242832]">
+        <div id="progress-bar" class="h-full bg-[#f0a500] transition-all duration-300" style="width: 0%"></div>
+      </div>
+
+      <!-- Download Result -->
+      <div id="result-box" class="hidden rounded-lg bg-[#2dd4bf]/10 border border-[#2dd4bf]/30 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div class="space-y-1">
+          <p class="text-sm font-semibold text-[#2dd4bf] flex items-center gap-2">
+            <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+            多語言影片合併完成
+          </p>
+          <p id="result-meta" class="text-xs text-[#d4d1cb]"></p>
+        </div>
+        <a id="download-link" href="#" download="merged_multilang.mp4" class="px-5 py-2.5 rounded-lg bg-[#2dd4bf] hover:bg-[#5eead4] text-[#0d0e11] font-bold text-sm transition-colors flex items-center justify-center gap-2 shrink-0">
+          <i data-lucide="download" class="w-4 h-4"></i>
+          <span>下載合併影片</span>
+        </a>
+      </div>
+
+      <!-- Preview Player (optional) -->
+      <div id="preview-box" class="hidden space-y-2">
+        <p class="text-xs text-[#8b909e]">快速預覽（部分瀏覽器不支援直接切換 MP4 內嵌多字幕，建議下載後以 VLC、PotPlayer、IINA 或 QuickTime 切換音軌與字幕）</p>
+        <div class="relative rounded-lg overflow-hidden bg-black border border-[#242832]">
+          <video id="preview-video" controls playsinline class="w-full max-h-[420px] block mx-auto"></video>
+        </div>
+      </div>
+
+      <!-- Collapsible Logs -->
+      <div>
+        <button id="toggle-log-btn" type="button" class="text-xs text-[#8b909e] hover:text-[#f2efe9] flex items-center gap-1.5">
+          <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+          <span>檢視處理日誌 (FFmpeg Log)</span>
+        </button>
+        <pre id="log-output" class="hidden mt-2 p-3 rounded-lg bg-[#0a0b0e] border border-[#242832] text-[11px] font-mono-tech text-[#8b909e] max-h-48 overflow-y-auto whitespace-pre-wrap break-all"></pre>
+      </div>
+    </section>
+
+    <!-- Local CLI Command Preview -->
+    <section id="cli-panel" class="hidden studio-panel rounded-xl p-4 sm:p-5 space-y-2.5">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-semibold text-[#f2efe9] flex items-center gap-2">
+          <i data-lucide="terminal" class="w-4 h-4 text-[#f0a500]"></i>
+          本機終端機指令（檔案較大時可直接在電腦執行）
+        </h3>
+        <button id="copy-cli-inline-btn" type="button" class="text-xs px-2.5 py-1 rounded-md bg-[#1a1d24] hover:bg-[#222630] text-[#f0a500] border border-[#2b303c]">
+          複製指令
+        </button>
+      </div>
+      <pre id="cli-code" class="p-3 rounded-lg bg-[#0a0b0e] border border-[#242832] text-xs font-mono-tech text-[#2dd4bf] overflow-x-auto whitespace-pre-wrap break-all"></pre>
+    </section>
+  </div>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      if (window.lucide) window.lucide.createIcons();
+
+      const LANG_OPTIONS = [
+        { code: 'chi', label: '繁體中文', opt: 'chi (中文)' },
+        { code: 'eng', label: 'English', opt: 'eng (English)' },
+        { code: 'jpn', label: '日本語', opt: 'jpn (日本語)' },
+        { code: 'kor', label: '한국어', opt: 'kor (한국어)' },
+        { code: 'spa', label: 'Español', opt: 'spa (Español)' },
+        { code: 'fra', label: 'Français', opt: 'fra (Français)' },
+        { code: 'deu', label: 'Deutsch', opt: 'deu (Deutsch)' },
+        { code: 'por', label: 'Português', opt: 'por (Português)' },
+        { code: 'ita', label: 'Italiano', opt: 'ita (Italiano)' },
+        { code: 'rus', label: 'Русский', opt: 'rus (Русский)' },
+        { code: 'tha', label: 'ไทย', opt: 'tha (ไทย)' },
+        { code: 'vie', label: 'Tiếng Việt', opt: 'vie (Tiếng Việt)' },
+        { code: 'ind', label: 'Bahasa Indonesia', opt: 'ind (Bahasa Indonesia)' },
+        { code: 'ara', label: 'العربية', opt: 'ara (العربية)' },
+        { code: 'und', label: '未指定', opt: 'und (未指定)' },
+      ];
+
+      const TRACK_ACCENTS = [
+        { rail: '#f0a500', badge: 'bg-amber-500/15 text-amber-300 border-amber-500/30', name: 'text-amber-300' },
+        { rail: '#2dd4bf', badge: 'bg-teal-500/15 text-teal-300 border-teal-500/30', name: 'text-teal-300' },
+        { rail: '#a78bfa', badge: 'bg-violet-500/15 text-violet-300 border-violet-500/30', name: 'text-violet-300' },
+        { rail: '#fb7185', badge: 'bg-rose-500/15 text-rose-300 border-rose-500/30', name: 'text-rose-300' },
+        { rail: '#38bdf8', badge: 'bg-sky-500/15 text-sky-300 border-sky-500/30', name: 'text-sky-300' },
+        { rail: '#34d399', badge: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30', name: 'text-emerald-300' },
+      ];
+
+      let nextId = 1;
+
+      const state = {
+        languages: [],
+        videoSourceId: null,
+        defaultLangId: null,
+        outputUrls: [],
+        ffmpeg: null,
+        ffmpegLoaded: false,
+        busy: false,
+        probingQueue: Promise.resolve(),
+      };
+
+      const el = {
+        engineDot: document.getElementById('engine-dot'),
+        engineText: document.getElementById('engine-status-text'),
+        unifiedDropZone: document.getElementById('unified-drop-zone'),
+        unifiedFileInput: document.getElementById('unified-file-input'),
+        langCountBadge: document.getElementById('lang-count-badge'),
+        clearAllBtn: document.getElementById('clear-all-btn'),
+        languageList: document.getElementById('language-list'),
+        summaryLoaded: document.getElementById('summary-loaded'),
+        summaryAudio: document.getElementById('summary-audio'),
+        summarySub: document.getElementById('summary-sub'),
+        videoSource: document.getElementById('video-source'),
+        defaultLang: document.getElementById('default-lang'),
+        outputFormat: document.getElementById('output-format'),
+        probeBtn: document.getElementById('probe-btn'),
+        copyCliBtn: document.getElementById('copy-cli-btn'),
+        mergeBtn: document.getElementById('merge-btn'),
+        progressPanel: document.getElementById('progress-panel'),
+        progressSpinner: document.getElementById('progress-spinner'),
+        progressTitle: document.getElementById('progress-title'),
+        progressPct: document.getElementById('progress-pct'),
+        progressBar: document.getElementById('progress-bar'),
+        resultBox: document.getElementById('result-box'),
+        resultMeta: document.getElementById('result-meta'),
+        downloadLink: document.getElementById('download-link'),
+        previewBox: document.getElementById('preview-box'),
+        previewVideo: document.getElementById('preview-video'),
+        toggleLogBtn: document.getElementById('toggle-log-btn'),
+        logOutput: document.getElementById('log-output'),
+        cliPanel: document.getElementById('cli-panel'),
+        cliCode: document.getElementById('cli-code'),
+        copyCliInlineBtn: document.getElementById('copy-cli-inline-btn'),
+      };
+
+      function showToast(msg, type = 'info') {
+        const container = document.getElementById('toast-container');
+        const colors = {
+          info: 'bg-[#1a1d24] border-[#343a48] text-[#f2efe9]',
+          success: 'bg-[#0f2924] border-[#2dd4bf]/40 text-[#99f6e4]',
+          error: 'bg-[#2a1218] border-rose-500/40 text-rose-200',
+          warn: 'bg-[#2a210f] border-amber-500/40 text-amber-200',
+        };
+        const toast = document.createElement('div');
+        toast.className = `pointer-events-auto px-4 py-2.5 rounded-lg border text-xs sm:text-sm shadow-xl transition-all duration-300 ${colors[type] || colors.info}`;
+        toast.textContent = msg;
+        container.appendChild(toast);
+        setTimeout(() => {
+          toast.style.opacity = '0';
+          setTimeout(() => toast.remove(), 300);
+        }, 3800);
+      }
+
+      function formatBytes(bytes) {
+        if (!bytes) return '0 B';
+        const k = 1024;
+        const sizes = ['B', 'KB', 'MB', 'GB'];
+        const i = Math.floor(Math.log(bytes) / Math.log(k));
+        return `${(bytes / Math.pow(k, i)).toFixed(1)} ${sizes[i]}`;
+      }
+
+      function appendLog(line) {
+        el.logOutput.textContent += line + '\n';
+        el.logOutput.scrollTop = el.logOutput.scrollHeight;
+      }
+
+      function escapeHtml(str) {
+        return String(str).replace(/[&<>"']/g, s => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[s]));
+      }
+
+      function normalizeLangCode(raw) {
+        if (!raw) return 'und';
+        const low = raw.toLowerCase().trim();
+        const alias = {
+          zh: 'chi', zho: 'chi', cht: 'chi', chs: 'chi', cmn: 'chi', yue: 'chi',
+          en: 'eng',
+          ja: 'jpn', jp: 'jpn',
+          ko: 'kor', kr: 'kor',
+          es: 'spa',
+          fr: 'fra', fre: 'fra',
+          de: 'deu', ger: 'deu',
+          pt: 'por',
+          it: 'ita',
+          ru: 'rus',
+          th: 'tha',
+          vi: 'vie',
+          id: 'ind',
+          ar: 'ara',
+        };
+        const mapped = alias[low] || low;
+        return LANG_OPTIONS.some(o => o.code === mapped) ? mapped : 'und';
+      }
+
+      function guessLangFromFilename(name) {
+        const upper = name.toUpperCase();
+        if (/(_CH_|_CHS_|_CHT_|_ZH_|_ZHO_|中文|繁體|簡體)/.test(upper)) return { code: 'chi', label: '繁體中文' };
+        if (/(_E_|_EN_|_ENG_|ENGLISH)/.test(upper)) return { code: 'eng', label: 'English' };
+        if (/(_J_|_JP_|_JPN_|日本語)/.test(upper)) return { code: 'jpn', label: '日本語' };
+        if (/(_KO_|_KR_|_KOR_|한국어)/.test(upper)) return { code: 'kor', label: '한국어' };
+        if (/(_ES_|_SPA_|ESPANOL)/.test(upper)) return { code: 'spa', label: 'Español' };
+        if (/(_FR_|_FRA_|FRANCAIS)/.test(upper)) return { code: 'fra', label: 'Français' };
+        if (/(_DE_|_DEU_|GERMAN|DEUTSCH)/.test(upper)) return { code: 'deu', label: 'Deutsch' };
+        if (/(_PT_|_POR_)/.test(upper)) return { code: 'por', label: 'Português' };
+        if (/(_IT_|_ITA_)/.test(upper)) return { code: 'ita', label: 'Italiano' };
+        if (/(_RU_|_RUS_)/.test(upper)) return { code: 'rus', label: 'Русский' };
+        if (/(_TH_|_THA_)/.test(upper)) return { code: 'tha', label: 'ไทย' };
+        if (/(_VI_|_VIE_)/.test(upper)) return { code: 'vie', label: 'Tiếng Việt' };
+        return null;
+      }
+
+      function syncSelects() {
+        const prevVideo = Number(el.videoSource.value) || state.videoSourceId;
+        const prevDefault = Number(el.defaultLang.value) || state.defaultLangId;
+
+        el.videoSource.innerHTML = '';
+        el.defaultLang.innerHTML = '';
+
+        if (!state.languages.length) {
+          const optV = document.createElement('option');
+          optV.value = '';
+          optV.textContent = '請先上傳影片';
+          el.videoSource.appendChild(optV);
+
+          const optD = document.createElement('option');
+          optD.value = '';
+          optD.textContent = '請先上傳影片';
+          el.defaultLang.appendChild(optD);
+          state.videoSourceId = null;
+          state.defaultLangId = null;
+          return;
+        }
+
+        state.languages.forEach((item, idx) => {
+          const title = `T${idx + 1} ${item.label || item.langCode}`;
+          const optV = document.createElement('option');
+          optV.value = String(item.id);
+          optV.textContent = title;
+          el.videoSource.appendChild(optV);
+
+          const optD = document.createElement('option');
+          optD.value = String(item.id);
+          optD.textContent = title;
+          el.defaultLang.appendChild(optD);
+        });
+
+        const hasPrevV = state.languages.some(l => l.id === prevVideo);
+        state.videoSourceId = hasPrevV ? prevVideo : state.languages[0].id;
+        el.videoSource.value = String(state.videoSourceId);
+
+        const hasPrevD = state.languages.some(l => l.id === prevDefault);
+        state.defaultLangId = hasPrevD ? prevDefault : state.languages[0].id;
+        el.defaultLang.value = String(state.defaultLangId);
+      }
+
+      function updateSummary() {
+        const active = state.languages;
+        const audioCount = active.filter(l => l.incAudio && (!l.streams || l.streams.audio.length > 0)).length;
+        const subCount = active.filter(l => l.incSub && (l.extSub || !l.streams || l.streams.subtitle.length > 0)).length;
+        el.summaryLoaded.textContent = `${active.length} 檔`;
+        el.summaryAudio.textContent = String(audioCount);
+        el.summarySub.textContent = String(subCount);
+      }
+
+      function updateButtons() {
+        const loadedCount = state.languages.length;
+        el.probeBtn.disabled = state.busy || loadedCount === 0;
+        el.mergeBtn.disabled = state.busy || loadedCount === 0;
+        el.clearAllBtn.classList.toggle('hidden', loadedCount === 0);
+        const label = el.mergeBtn.querySelector('span');
+        if (label) {
+          label.textContent = loadedCount > 1
+            ? `合併 ${loadedCount} 種語言並下載`
+            : '合併成可切換檔案並下載';
+        }
+        updateSummary();
+        updateCliPreview();
+      }
+
+      function renderStreamsHtml(streams) {
+        if (!streams) return '';
+        const rows = [];
+        streams.video.forEach(s => rows.push(`<div class="flex items-center justify-between text-[#c5c8d1]"><span><strong class="text-sky-400 font-mono-tech">#${s.index}</strong> 影像 (${escapeHtml(s.codec)})</span><span class="font-mono-tech text-[#8b909e]">${escapeHtml(s.lang)}</span></div>`));
+        streams.audio.forEach(s => rows.push(`<div class="flex items-center justify-between text-[#c5c8d1]"><span><strong class="text-[#2dd4bf] font-mono-tech">#${s.index}</strong> 音軌 (${escapeHtml(s.codec)})</span><span class="font-mono-tech text-[#8b909e]">${escapeHtml(s.lang)}</span></div>`));
+        streams.subtitle.forEach(s => rows.push(`<div class="flex items-center justify-between text-[#c5c8d1]"><span><strong class="text-[#f0a500] font-mono-tech">#${s.index}</strong> 字幕 (${escapeHtml(s.codec)})</span><span class="font-mono-tech text-[#8b909e]">${escapeHtml(s.lang)}</span></div>`));
+        if (streams.subtitle.length === 0) {
+          rows.push(`<div class="text-amber-400/90 text-[11px] pt-1">未偵測到內嵌軟字幕軌，若需字幕請點右側「+ 外掛字幕」</div>`);
+        }
+        return rows.join('');
+      }
+
+      function renderLanguageList() {
+        el.langCountBadge.textContent = `${state.languages.length} 軌`;
+        el.languageList.innerHTML = '';
+
+        if (!state.languages.length) {
+          el.languageList.innerHTML = `
+            <div class="studio-well rounded-xl px-4 py-8 text-center text-xs sm:text-sm text-[#8b909e]">
+              尚未上傳任何影片，請將不同語言版本的影片拖曳到上方上傳區。
+            </div>
+          `;
+          syncSelects();
+          updateButtons();
+          return;
+        }
+
+        state.languages.forEach((item, idx) => {
+          const theme = TRACK_ACCENTS[idx % TRACK_ACCENTS.length];
+          const card = document.createElement('div');
+          card.className = 'studio-panel rounded-xl overflow-hidden flex';
+
+          const langOptsHtml = LANG_OPTIONS.map(o =>
+            `<option value="${o.code}" ${item.langCode === o.code ? 'selected' : ''}>${escapeHtml(o.opt)}</option>`
+          ).join('');
+
+          card.innerHTML = `
+            <div class="w-1 shrink-0" style="background-color: ${theme.rail};"></div>
+            <div class="flex-1 px-4 py-3 space-y-2 min-w-0">
+              <!-- Top Row: Track Badge + Editable Language Name + Lang Code + Remove -->
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0 flex-1">
+                  <span class="font-mono-tech px-1.5 py-0.5 text-[11px] font-semibold rounded border shrink-0 ${theme.badge}">T${idx + 1}</span>
+                  <input data-field="label" data-id="${item.id}" type="text" value="${escapeHtml(item.label)}" placeholder="輸入語言名稱" title="點擊重新命名語言" class="min-w-0 w-36 sm:w-44 bg-[#0a0b0e]/70 hover:bg-[#0a0b0e] focus:bg-[#0a0b0e] border border-[#242832] focus:border-[#f0a500] rounded px-2.5 py-1 text-sm font-semibold text-[#f2efe9] focus:outline-none transition-colors" />
+                  <select data-field="langCode" data-id="${item.id}" title="語言代碼 (ISO 639-2)" class="bg-[#0a0b0e] border border-[#242832] hover:border-[#343a48] rounded-md px-2 py-1 text-xs text-[#c5c8d1] focus:outline-none focus:border-[#f0a500]">
+                    ${langOptsHtml}
+                  </select>
+                </div>
+                <button type="button" data-action="remove-lang" data-id="${item.id}" class="text-xs text-[#8b909e] hover:text-rose-400 transition-colors flex items-center gap-1 shrink-0">
+                  <i data-lucide="x" class="w-3.5 h-3.5"></i> 移除
+                </button>
+              </div>
+
+              <!-- File & Stream Summary Line -->
+              <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div class="flex items-center gap-2 min-w-0">
+                  <i data-lucide="file-video" class="w-3.5 h-3.5 shrink-0 ${theme.name}"></i>
+                  <span class="truncate font-medium text-[#d4d1cb]">${escapeHtml(item.file.name)}</span>
+                </div>
+                <div class="flex items-center gap-2 shrink-0 font-mono-tech text-[11px] text-[#8b909e]">
+                  <span>${formatBytes(item.file.size)}</span>
+                  <span>·</span>
+                  <span class="${item.probing ? 'text-[#f0a500] animate-pulse' : 'text-[#c5c8d1]'}">${escapeHtml(item.probeText)}</span>
+                </div>
+              </div>
+
+              ${item.streams ? `
+                <details class="studio-well rounded-lg px-3 py-1.5 text-xs">
+                  <summary class="cursor-pointer text-[11px] text-[#8b909e] hover:text-[#f2efe9] select-none">檢視偵測到的串流明細</summary>
+                  <div class="pt-1.5 space-y-1">${renderStreamsHtml(item.streams)}</div>
+                </details>
+              ` : ''}
+
+              <!-- Utility Footer: Include Audio / Subtitle + Optional External Subtitle -->
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[#242832] text-xs">
+                <div class="flex items-center gap-4 text-[#c5c8d1]">
+                  <label class="flex items-center gap-1.5 cursor-pointer">
+                    <input data-field="incAudio" data-id="${item.id}" type="checkbox" ${item.incAudio ? 'checked' : ''} class="rounded border-[#343a48] bg-[#0a0b0e] accent-[#2dd4bf] focus:ring-0" />
+                    <span>包含音軌</span>
+                  </label>
+                  <label class="flex items-center gap-1.5 cursor-pointer">
+                    <input data-field="incSub" data-id="${item.id}" type="checkbox" ${item.incSub ? 'checked' : ''} class="rounded border-[#343a48] bg-[#0a0b0e] accent-[#f0a500] focus:ring-0" />
+                    <span>包含字幕</span>
+                  </label>
+                </div>
+
+                <div class="flex items-center gap-2 min-w-0">
+                  ${item.extSub ? `
+                    <span class="text-[11px] truncate max-w-[180px] ${theme.name}">${escapeHtml(item.extSub.name)}</span>
+                    <button type="button" data-action="clear-sub" data-id="${item.id}" class="text-[11px] text-rose-300 hover:text-rose-200">移除</button>
+                  ` : ''}
+                  <label for="ext-sub-${item.id}" class="cursor-pointer px-2 py-0.5 rounded bg-[#1a1d24] hover:bg-[#222630] text-[11px] text-[#8b909e] hover:text-[#f2efe9] border border-[#242832] transition-colors shrink-0">
+                    ${item.extSub ? '更換字幕' : '+ 外掛字幕'}
+                    <input id="ext-sub-${item.id}" data-sub-id="${item.id}" type="file" accept=".srt,.vtt,.ass,.ssa" class="hidden" />
+                  </label>
+                </div>
+              </div>
+            </div>
+          `;
+
+          el.languageList.appendChild(card);
+        });
+
+        if (window.lucide) window.lucide.createIcons();
+        syncSelects();
+        updateButtons();
+      }
+
+      function enqueueAutoProbe(item) {
+        state.probingQueue = state.probingQueue.then(async () => {
+          if (!state.languages.some(l => l.id === item.id) || state.busy) return;
+          item.probing = true;
+          item.probeText = '正在自動讀取語言與串流...';
+          renderLanguageList();
+          try {
+            const ffmpeg = await ensureFFmpeg();
+            const parsed = await probeLanguageItem(ffmpeg, item);
+            if (parsed) {
+              // 若檔名未指定語言，從偵測到的音軌或字幕串流讀取語言代碼
+              const detectedStreamLang =
+                (parsed.audio.find(s => s.lang && s.lang !== 'und')?.lang) ||
+                (parsed.subtitle.find(s => s.lang && s.lang !== 'und')?.lang);
+              if (detectedStreamLang) {
+                const norm = normalizeLangCode(detectedStreamLang);
+                if (norm !== 'und' && !item.guessedFromName) {
+                  item.langCode = norm;
+                  if (!item.labelEdited) {
+                    const matched = LANG_OPTIONS.find(o => o.code === norm);
+                    if (matched) item.label = matched.label;
+                  }
+                }
+              }
+            }
+          } catch (err) {
+            item.probeText = '待合併時偵測';
+            appendLog(`[WARN] 自動讀取 ${item.file.name} 失敗：${err.message}`);
+          } finally {
+            item.probing = false;
+            renderLanguageList();
+          }
+        });
+      }
+
+      function addUploadedFiles(fileList) {
+        const files = Array.from(fileList || []).filter(f =>
+          f && (/^video\//.test(f.type) || /\.(mp4|mkv|mov|m4v|webm)$/i.test(f.name))
+        );
+        if (!files.length) {
+          showToast('請選擇有效的影片檔案 (.mp4 / .mkv / .mov / .webm)', 'warn');
+          return;
+        }
+
+        const added = [];
+        files.forEach(file => {
+          const guessed = guessLangFromFilename(file.name);
+          const item = {
+            id: nextId++,
+            file,
+            extSub: null,
+            streams: null,
+            langCode: guessed ? guessed.code : 'und',
+            label: guessed ? guessed.label : `語言 ${state.languages.length + 1}`,
+            guessedFromName: Boolean(guessed),
+            labelEdited: false,
+            incAudio: true,
+            incSub: true,
+            probing: true,
+            probeText: '排隊讀取語言中...',
+          };
+          state.languages.push(item);
+          added.push(item);
+        });
+
+        renderLanguageList();
+        added.forEach(item => enqueueAutoProbe(item));
+      }
+
+      // Single Unified Drop Zone events
+      ['dragenter', 'dragover'].forEach(evt => {
+        el.unifiedDropZone.addEventListener(evt, e => {
+          e.preventDefault();
+          e.stopPropagation();
+          el.unifiedDropZone.classList.add('drag-over');
+        });
+      });
+      ['dragleave', 'drop'].forEach(evt => {
+        el.unifiedDropZone.addEventListener(evt, e => {
+          e.preventDefault();
+          e.stopPropagation();
+          el.unifiedDropZone.classList.remove('drag-over');
+        });
+      });
+      el.unifiedDropZone.addEventListener('drop', e => {
+        if (e.dataTransfer?.files?.length) addUploadedFiles(e.dataTransfer.files);
+      });
+      el.unifiedFileInput.addEventListener('change', e => {
+        if (e.target.files?.length) {
+          addUploadedFiles(e.target.files);
+          e.target.value = '';
+        }
+      });
+
+      el.clearAllBtn.addEventListener('click', () => {
+        if (state.busy) return;
+        state.languages = [];
+        renderLanguageList();
+      });
+
+      el.languageList.addEventListener('change', e => {
+        const target = e.target;
+        if (target.dataset.subId) {
+          const id = Number(target.dataset.subId);
+          const item = state.languages.find(l => l.id === id);
+          const file = target.files?.[0];
+          if (item && file) {
+            item.extSub = file;
+            renderLanguageList();
+          }
+          return;
+        }
+        if (target.dataset.field) {
+          const id = Number(target.dataset.id);
+          const item = state.languages.find(l => l.id === id);
+          if (!item) return;
+          const field = target.dataset.field;
+          if (field === 'incAudio' || field === 'incSub') {
+            item[field] = target.checked;
+            updateSummary();
+            updateCliPreview();
+          } else if (field === 'langCode') {
+            item.langCode = target.value;
+            if (!item.labelEdited) {
+              const matched = LANG_OPTIONS.find(o => o.code === target.value);
+              if (matched) item.label = matched.label;
+            }
+            renderLanguageList();
+          }
+        }
+      });
+
+      el.languageList.addEventListener('input', e => {
+        const target = e.target;
+        if (target.dataset.field === 'label') {
+          const id = Number(target.dataset.id);
+          const item = state.languages.find(l => l.id === id);
+          if (!item) return;
+          item.label = target.value;
+          item.labelEdited = true;
+          syncSelects();
+          updateCliPreview();
+        }
+      });
+
+      el.languageList.addEventListener('click', e => {
+        const btn = e.target.closest('button[data-action]');
+        if (!btn) return;
+        const id = Number(btn.dataset.id);
+        const action = btn.dataset.action;
+        const item = state.languages.find(l => l.id === id);
+        if (!item) return;
+        if (action === 'clear-sub') {
+          item.extSub = null;
+          renderLanguageList();
+        } else if (action === 'remove-lang') {
+          state.languages = state.languages.filter(l => l.id !== id);
+          renderLanguageList();
+        }
+      });
+
+      [el.videoSource, el.defaultLang, el.outputFormat].forEach(node => {
+        node.addEventListener('change', () => {
+          state.videoSourceId = Number(el.videoSource.value);
+          state.defaultLangId = Number(el.defaultLang.value);
+          updateCliPreview();
+        });
+      });
+
+      const CDN_HOSTS = [
+        'https://cdn.jsdelivr.net/npm/',
+        'https://fastly.jsdelivr.net/npm/',
+        'https://unpkg.com/',
+      ];
+
+      async function fetchFromCDN(pkgPath, label) {
+        let lastErr = null;
+        for (const host of CDN_HOSTS) {
+          const url = host + pkgPath;
+          try {
+            appendLog(`[LOAD] ${label} ← ${url}`);
+            const res = await fetch(url);
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            return res;
+          } catch (e) {
+            lastErr = e;
+            appendLog(`[WARN] ${label} 載入失敗 (${host})：${e.message}`);
+          }
+        }
+        throw new Error(`無法下載 ${label}：${lastErr ? lastErr.message : 'unknown'}。若用 Safari 開啟本機檔案，請改用 http://localhost 開啟本頁。`);
+      }
+
+      async function blobURLFromCDN(pkgPath, mime, label) {
+        const res = await fetchFromCDN(pkgPath, label);
+        const blob = await res.blob();
+        return URL.createObjectURL(new Blob([blob], { type: mime }));
+      }
+
+      async function loadPatchedFFmpegScript() {
+        if (window.FFmpegWASM) return;
+        const res = await fetchFromCDN('@ffmpeg/ffmpeg@0.12.15/dist/umd/ffmpeg.js', 'FFmpeg 主程式');
+        const rawJs = await res.text();
+        const patchedJs = rawJs.replaceAll('{type:"module"}', '{}').replaceAll("{type:'module'}", '{}');
+        const blobUrl = URL.createObjectURL(new Blob([patchedJs], { type: 'text/javascript' }));
+        await new Promise((resolve, reject) => {
+          const sc = document.createElement('script');
+          sc.src = blobUrl;
+          sc.onload = () => { URL.revokeObjectURL(blobUrl); resolve(); };
+          sc.onerror = () => { URL.revokeObjectURL(blobUrl); reject(new Error('載入 FFmpeg 腳本失敗')); };
+          document.head.appendChild(sc);
+        });
+      }
+
+      async function ensureFFmpeg() {
+        if (state.ffmpegLoaded && state.ffmpeg) return state.ffmpeg;
+        if (!window.FFmpegUtil) {
+          throw new Error('FFmpegUtil 函式庫尚未從 CDN 載入完成，請確認網路連線。');
+        }
+        el.engineDot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+        el.engineText.textContent = '正在載入 FFmpeg 核心 (~31MB)...';
+
+        await loadPatchedFFmpegScript();
+        const { FFmpeg } = window.FFmpegWASM;
+
+        const ffmpeg = new FFmpeg();
+        const [classWorkerURL, coreURL, wasmURL] = await Promise.all([
+          blobURLFromCDN('@ffmpeg/ffmpeg@0.12.15/dist/umd/814.ffmpeg.js', 'text/javascript', 'FFmpeg Worker'),
+          blobURLFromCDN('@ffmpeg/core@0.12.10/dist/umd/ffmpeg-core.js', 'text/javascript', 'FFmpeg Core JS'),
+          blobURLFromCDN('@ffmpeg/core@0.12.10/dist/umd/ffmpeg-core.wasm', 'application/wasm', 'FFmpeg Core WASM (~31MB)'),
+        ]);
+
+        await ffmpeg.load({ classWorkerURL, coreURL, wasmURL });
+
+        state.ffmpeg = ffmpeg;
+        state.ffmpegLoaded = true;
+        el.engineDot.className = 'w-2 h-2 rounded-full bg-[#2dd4bf]';
+        el.engineText.textContent = 'FFmpeg 引擎就緒 (本地運算)';
+        return ffmpeg;
+      }
+
+      async function mountInput(ffmpeg, dir, file) {
+        try { await ffmpeg.unmount(dir); } catch (_) {}
+        try { await ffmpeg.createDir(dir); } catch (_) {}
+        try {
+          await ffmpeg.mount('WORKERFS', { files: [file] }, dir);
+          return `${dir}/${file.name}`;
+        } catch (err) {
+          appendLog(`[WARN] WORKERFS 掛載失敗 (${err.message})，改用記憶體寫入模式...`);
+          const { fetchFile } = window.FFmpegUtil;
+          const memPath = `${dir}_mem_${file.name}`;
+          await ffmpeg.writeFile(memPath, await fetchFile(file));
+          return memPath;
+        }
+      }
+
+      function parseStreamsFromLog(lines) {
+        const streams = { video: [], audio: [], subtitle: [] };
+        const regex = /Stream #0:(\d+)(?:\[[^\]]*\])?(?:\(([^)]+)\))?:\s*(Video|Audio|Subtitle):\s*([^,\r\n]+)/gi;
+        const joined = lines.join('\n');
+        let m;
+        while ((m = regex.exec(joined)) !== null) {
+          const item = {
+            index: Number(m[1]),
+            lang: m[2] || 'und',
+            type: m[3].toLowerCase(),
+            codec: m[4].trim(),
+          };
+          if (item.type === 'video') streams.video.push(item);
+          else if (item.type === 'audio') streams.audio.push(item);
+          else if (item.type === 'subtitle') streams.subtitle.push(item);
+        }
+        return streams;
+      }
+
+      async function probeLanguageItem(ffmpeg, item) {
+        const dir = `/inProbe_${item.id}`;
+        const path = await mountInput(ffmpeg, dir, item.file);
+        const logs = [];
+        const onLog = ({ message }) => logs.push(message);
+        ffmpeg.on('log', onLog);
+        try {
+          await ffmpeg.exec(['-i', path]);
+        } catch (_) {
+          // expected exit code 1 for ffmpeg -i without output
+        } finally {
+          ffmpeg.off('log', onLog);
+          try { await ffmpeg.unmount(dir); } catch (_) {}
+        }
+        const parsed = parseStreamsFromLog(logs);
+        const total = parsed.video.length + parsed.audio.length + parsed.subtitle.length;
+        if (total === 0) {
+          appendLog(`[WARN] ${item.file.name} 無法解析串流資訊，將直接嘗試對應第一條音軌/字幕軌。`);
+          item.streams = null;
+          item.probeText = '無法解析串流（將直接嘗試）';
+          return null;
+        }
+        item.streams = parsed;
+        item.probeText = `影像 ${parsed.video.length} / 音軌 ${parsed.audio.length} / 字幕 ${parsed.subtitle.length}`;
+        return parsed;
+      }
+
+      el.probeBtn.addEventListener('click', async () => {
+        if (state.busy || !state.languages.length) return;
+
+        state.busy = true;
+        updateButtons();
+        el.progressPanel.classList.remove('hidden');
+        el.progressSpinner.classList.remove('hidden');
+        el.progressTitle.textContent = '正在重新偵測影片串流資訊...';
+        el.progressPct.textContent = '';
+        el.progressBar.style.width = '30%';
+        el.logOutput.textContent = '';
+
+        try {
+          const ffmpeg = await ensureFFmpeg();
+          for (let i = 0; i < state.languages.length; i++) {
+            const item = state.languages[i];
+            el.progressTitle.textContent = `正在偵測 (${i + 1}/${state.languages.length})：${item.file.name}`;
+            el.progressBar.style.width = `${Math.round(((i + 1) / state.languages.length) * 90)}%`;
+            const parsed = await probeLanguageItem(ffmpeg, item);
+            if (parsed && item.langCode === 'und') {
+              const detected =
+                (parsed.audio.find(s => s.lang && s.lang !== 'und')?.lang) ||
+                (parsed.subtitle.find(s => s.lang && s.lang !== 'und')?.lang);
+              if (detected) {
+                const norm = normalizeLangCode(detected);
+                if (norm !== 'und') {
+                  item.langCode = norm;
+                  if (!item.labelEdited) {
+                    const matched = LANG_OPTIONS.find(o => o.code === norm);
+                    if (matched) item.label = matched.label;
+                  }
+                }
+              }
+            }
+          }
+          renderLanguageList();
+          el.progressBar.style.width = '100%';
+          el.progressSpinner.classList.add('hidden');
+          el.progressTitle.textContent = '串流偵測完成';
+          showToast('已完成所有語言影片串流偵測', 'success');
+        } catch (err) {
+          el.progressSpinner.classList.add('hidden');
+          el.progressTitle.textContent = '偵測失敗';
+          el.engineDot.className = 'w-2 h-2 rounded-full bg-rose-400';
+          el.engineText.textContent = 'FFmpeg 載入失敗';
+          appendLog(`[ERROR] ${err.message}`);
+          showToast(`偵測失敗：${err.message}`, 'error');
+        } finally {
+          state.busy = false;
+          updateButtons();
+        }
+      });
+
+      function buildMultiLangFFmpegArgs(entries, outFileName) {
+        const fmt = el.outputFormat.value;
+        const mapLang = (c) => (fmt === 'mp4' && c === 'chi') ? 'zho' : c;
+
+        const args = [];
+        entries.forEach(e => {
+          args.push('-i', e.videoPath);
+        });
+
+        let nextInputIdx = entries.length;
+        entries.forEach(e => {
+          if (e.extSubPath) {
+            args.push('-i', e.extSubPath);
+            e.extInputIdx = nextInputIdx++;
+          } else {
+            e.extInputIdx = null;
+          }
+        });
+
+        const vSrcId = Number(el.videoSource.value) || state.videoSourceId;
+        let vIdx = entries.findIndex(e => e.item.id === vSrcId);
+        if (vIdx < 0) vIdx = 0;
+        args.push('-map', `${vIdx}:v:0`);
+
+        let audioOutIdx = 0;
+        let subOutIdx = 0;
+        const audioMeta = [];
+        const subMeta = [];
+        const audioTracks = [];
+        const subTracks = [];
+
+        entries.forEach((e, idx) => {
+          const item = e.item;
+          const rawLang = item.langCode || 'und';
+          const lang = mapLang(rawLang);
+          const label = (item.label || rawLang).trim();
+
+          if (item.incAudio && (!item.streams || item.streams.audio.length > 0)) {
+            args.push('-map', `${idx}:a:0`);
+            audioTracks.push({ id: item.id, idx: audioOutIdx });
+            audioMeta.push(
+              `-metadata:s:a:${audioOutIdx}`, `language=${lang}`,
+              `-metadata:s:a:${audioOutIdx}`, `title=${label}`,
+              `-metadata:s:a:${audioOutIdx}`, `handler_name=${label}`
+            );
+            audioOutIdx++;
+          }
+
+          if (item.incSub) {
+            if (e.extInputIdx !== null) {
+              args.push('-map', `${e.extInputIdx}:s:0`);
+              subTracks.push({ id: item.id, idx: subOutIdx });
+              subMeta.push(
+                `-metadata:s:s:${subOutIdx}`, `language=${lang}`,
+                `-metadata:s:s:${subOutIdx}`, `title=${label}`,
+                `-metadata:s:s:${subOutIdx}`, `handler_name=${label}`
+              );
+              subOutIdx++;
+            } else if (!item.streams || item.streams.subtitle.length > 0) {
+              args.push('-map', `${idx}:s:0`);
+              subTracks.push({ id: item.id, idx: subOutIdx });
+              subMeta.push(
+                `-metadata:s:s:${subOutIdx}`, `language=${lang}`,
+                `-metadata:s:s:${subOutIdx}`, `title=${label}`,
+                `-metadata:s:s:${subOutIdx}`, `handler_name=${label}`
+              );
+              subOutIdx++;
+            }
+          }
+        });
+
+        args.push('-c:v', 'copy');
+        if (audioOutIdx > 0) args.push('-c:a', 'copy');
+        if (subOutIdx > 0) {
+          args.push('-c:s', fmt === 'mp4' ? 'mov_text' : 'srt');
+        }
+        args.push(...audioMeta, ...subMeta);
+
+        const defId = Number(el.defaultLang.value) || state.defaultLangId;
+        const pickDefault = (tracks) => tracks.find(t => t.id === defId) || tracks[0];
+        const aDef = pickDefault(audioTracks);
+        const sDef = pickDefault(subTracks);
+
+        audioTracks.forEach(t => args.push(`-disposition:a:${t.idx}`, t === aDef ? 'default' : '0'));
+        subTracks.forEach(t => args.push(`-disposition:s:${t.idx}`, t === sDef ? 'default' : '0'));
+
+        const totalSize = entries.reduce((sum, e) => sum + (e.item.file ? e.item.file.size : 0), 0);
+        if (fmt === 'mp4' && totalSize < 400 * 1024 * 1024) {
+          args.push('-movflags', '+faststart');
+        }
+        args.push('-y', outFileName);
+
+        return {
+          args,
+          audioOutIdx,
+          subOutIdx,
+          audioDefIdx: aDef ? aDef.idx : -1,
+          subDefIdx: sDef ? sDef.idx : -1,
+        };
+      }
+
+      function patchMp4Tracks(u8, audioDef, subDef) {
+        try {
+          const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+          const tp = (o) => String.fromCharCode(u8[o], u8[o + 1], u8[o + 2], u8[o + 3]);
+          const kids = (start, end) => {
+            const out = [];
+            let o = start;
+            while (o + 8 <= end) {
+              let size = dv.getUint32(o);
+              let hdr = 8;
+              if (size === 1) { size = Number(dv.getBigUint64(o + 8)); hdr = 16; }
+              else if (size === 0) size = end - o;
+              if (size < hdr || o + size > end) break;
+              out.push({ t: tp(o + 4), o, size, hdr });
+              o += size;
+            }
+            return out;
+          };
+          const moov = kids(0, u8.length).find(b => b.t === 'moov');
+          if (!moov) return { patched: false, reason: 'no moov' };
+          let a = 0, sIdx = 0, n = 0, tx3gFixed = 0;
+          for (const trak of kids(moov.o + moov.hdr, moov.o + moov.size).filter(b => b.t === 'trak')) {
+            const k = kids(trak.o + trak.hdr, trak.o + trak.size);
+            const tkhd = k.find(b => b.t === 'tkhd');
+            const mdia = k.find(b => b.t === 'mdia');
+            if (!tkhd || !mdia) continue;
+            const mdiaKids = kids(mdia.o + mdia.hdr, mdia.o + mdia.size);
+            const hdlr = mdiaKids.find(b => b.t === 'hdlr');
+            if (!hdlr) continue;
+            const handler = tp(hdlr.o + hdlr.hdr + 8);
+            const ver = u8[tkhd.o + tkhd.hdr];
+            const flagsLow = tkhd.o + tkhd.hdr + 3;
+            const altOff = tkhd.o + tkhd.hdr + 4 + (ver === 1 ? 32 : 20) + 8 + 2;
+            let enabled;
+            let group;
+            if (handler === 'soun') { enabled = (a === audioDef); group = 1; a++; }
+            else if (handler === 'sbtl' || handler === 'text' || handler === 'subt') {
+              enabled = (sIdx === subDef);
+              group = 2;
+              sIdx++;
+              const minf = mdiaKids.find(b => b.t === 'minf');
+              if (minf) {
+                const stbl = kids(minf.o + minf.hdr, minf.o + minf.size).find(b => b.t === 'stbl');
+                if (stbl) {
+                  const stsd = kids(stbl.o + stbl.hdr, stbl.o + stbl.size).find(b => b.t === 'stsd');
+                  if (stsd && stsd.size > stsd.hdr + 16) {
+                    const entryStart = stsd.o + stsd.hdr + 8;
+                    for (const entry of kids(entryStart, stsd.o + stsd.size)) {
+                      if (entry.t === 'tx3g' && entry.size >= 38) {
+                        u8[entry.o + 20] = 1;
+                        u8[entry.o + 21] = 0xFF;
+                        tx3gFixed++;
+                      }
+                    }
+                  }
+                }
+              }
+            } else continue;
+            u8[flagsLow] = enabled ? (u8[flagsLow] | 1) : (u8[flagsLow] & ~1);
+            dv.setUint16(altOff, group);
+            n++;
+          }
+          return { patched: n > 0, tracks: n, tx3gFixed };
+        } catch (e) {
+          return { patched: false, reason: String(e && e.message || e) };
+        }
+      }
+
+      function updateCliPreview() {
+        const fmt = el.outputFormat.value;
+        if (!state.languages.length) {
+          el.cliCode.textContent = `# 上傳影片後會自動產生對應的 ffmpeg 合併指令`;
+          return;
+        }
+        const entries = state.languages.map(item => ({
+          item,
+          videoPath: item.file.name,
+          extSubPath: item.extSub ? item.extSub.name : null,
+        }));
+        const outName = `merged_multilang.${fmt}`;
+        const { args } = buildMultiLangFFmpegArgs(entries, outName);
+        const quoted = args.map(a => (/[\s()（）]/.test(a) ? `"${a}"` : a)).join(' ');
+        el.cliCode.textContent = `ffmpeg ${quoted}`;
+      }
+
+      function copyCliToClipboard() {
+        updateCliPreview();
+        el.cliPanel.classList.remove('hidden');
+        const text = el.cliCode.textContent;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(() => {
+            showToast('已複製 FFmpeg 指令到剪貼簿', 'success');
+          }).catch(() => fallbackCopy(text));
+        } else {
+          fallbackCopy(text);
+        }
+      }
+
+      function fallbackCopy(text) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          showToast('已複製 FFmpeg 指令到剪貼簿', 'success');
+        } catch (_) {
+          showToast('請手動選取下方指令複製', 'warn');
+        }
+        ta.remove();
+      }
+
+      el.copyCliBtn.addEventListener('click', copyCliToClipboard);
+      el.copyCliInlineBtn.addEventListener('click', copyCliToClipboard);
+      el.toggleLogBtn.addEventListener('click', () => el.logOutput.classList.toggle('hidden'));
+
+      function resetEngine() {
+        try { if (state.ffmpeg) state.ffmpeg.terminate(); } catch (_) {}
+        state.ffmpeg = null;
+        state.ffmpegLoaded = false;
+        el.engineDot.className = 'w-2 h-2 rounded-full bg-amber-400';
+        el.engineText.textContent = 'FFmpeg 已重置（下次合併會重新載入）';
+      }
+
+      el.mergeBtn.addEventListener('click', async () => {
+        if (state.busy) return;
+        const activeItems = state.languages;
+        if (!activeItems.length) {
+          showToast('請先上傳至少一個語言的影片檔案', 'warn');
+          return;
+        }
+
+        state.busy = true;
+        updateButtons();
+
+        const fmt = el.outputFormat.value;
+        const outFileName = `merged_multilang.${fmt}`;
+        const setBar = (title, pct) => {
+          if (title) el.progressTitle.textContent = title;
+          el.progressPct.textContent = `${pct}%`;
+          el.progressBar.style.width = `${pct}%`;
+        };
+
+        el.progressPanel.classList.remove('hidden');
+        el.progressSpinner.classList.remove('hidden');
+        el.resultBox.classList.add('hidden');
+        el.previewBox.classList.add('hidden');
+        setBar('正在載入引擎並分析檔案...', 5);
+        el.logOutput.textContent = '';
+
+        state.outputUrls.forEach(u => { try { URL.revokeObjectURL(u); } catch (_) {} });
+        state.outputUrls = [];
+
+        const mountedDirs = [];
+        const tmpFiles = [];
+        let ffmpeg = null;
+        let onProgress = null;
+        let onLog = null;
+        let running = false;
+
+        try {
+          ffmpeg = await ensureFFmpeg();
+          const { fetchFile } = window.FFmpegUtil;
+
+          for (let i = 0; i < activeItems.length; i++) {
+            const item = activeItems[i];
+            if (!item.streams) {
+              setBar(`正在偵測串流 (${i + 1}/${activeItems.length})：${item.file.name}`, 8 + Math.round((i / activeItems.length) * 8));
+              await probeLanguageItem(ffmpeg, item);
+            }
+          }
+          renderLanguageList();
+
+          setBar('正在掛載影片與字幕檔案...', 18);
+          const entries = [];
+          for (let i = 0; i < activeItems.length; i++) {
+            const item = activeItems[i];
+            const dir = `/in_${item.id}`;
+            mountedDirs.push(dir);
+            const videoPath = await mountInput(ffmpeg, dir, item.file);
+
+            let extSubPath = null;
+            if (item.extSub) {
+              extSubPath = `/ext_${item.id}_${item.extSub.name}`;
+              await ffmpeg.writeFile(extSubPath, await fetchFile(item.extSub));
+              tmpFiles.push(extSubPath);
+            }
+            entries.push({ item, videoPath, extSubPath });
+          }
+
+          const { args, audioOutIdx, subOutIdx, audioDefIdx, subDefIdx } = buildMultiLangFFmpegArgs(entries, outFileName);
+          if (audioOutIdx === 0 && subOutIdx === 0) {
+            throw new Error('沒有任何可合併的音軌或字幕軌，請檢查勾選項目或確認影片內含字幕。');
+          }
+
+          appendLog(`[CMD] ffmpeg ${args.join(' ')}`);
+          setBar(`正在無損合併 ${activeItems.length} 種語言...`, 22);
+
+          onProgress = ({ progress }) => {
+            const pct = Math.min(98, Math.max(22, Math.round(22 + (progress || 0) * 76)));
+            setBar(null, pct);
+          };
+          onLog = ({ message }) => appendLog(message);
+          ffmpeg.on('progress', onProgress);
+          ffmpeg.on('log', onLog);
+
+          running = true;
+          const exitCode = await ffmpeg.exec(args);
+          running = false;
+
+          if (exitCode !== 0) {
+            throw new Error(`FFmpeg 執行結束代碼為 ${exitCode}，請展開日誌查看詳細原因。`);
+          }
+
+          setBar('正在產生下載檔案...', 99);
+          const data = await ffmpeg.readFile(outFileName);
+          if (fmt === 'mp4') {
+            const pr = patchMp4Tracks(data, audioDefIdx, subDefIdx);
+            appendLog(`[PATCH] MP4 軌道標記：${pr.patched ? `已設定 ${pr.tracks} 條軌道（擇一切換），修正 ${pr.tx3gFixed} 條字幕置底` : '略過（' + (pr.reason || '無可修改軌道') + '）'}`);
+          }
+
+          const mime = fmt === 'mp4' ? 'video/mp4' : 'video/x-matroska';
+          const blob = new Blob([data.buffer], { type: mime });
+          const url = URL.createObjectURL(blob);
+          state.outputUrls.push(url);
+
+          const vSrcEntry = entries.find(e => e.item.id === (Number(el.videoSource.value) || state.videoSourceId)) || entries[0];
+          const baseName = vSrcEntry.item.file.name.replace(/\.[^.]+$/, '');
+          const downloadName = `${baseName}_multilang.${fmt}`;
+          const defItem = state.languages.find(l => l.id === (Number(el.defaultLang.value) || state.defaultLangId)) || activeItems[0];
+
+          el.downloadLink.href = url;
+          el.downloadLink.download = downloadName;
+          el.resultMeta.textContent = `檔案名稱：${downloadName}（${formatBytes(blob.size)}）｜共合併 ${activeItems.length} 種語言、${audioOutIdx} 條音軌、${subOutIdx} 條字幕軌｜預設語言：${defItem.label || defItem.langCode}`;
+          setBar('合併完成！', 100);
+          el.progressSpinner.classList.add('hidden');
+          el.resultBox.classList.remove('hidden');
+
+          if (fmt === 'mp4') {
+            el.previewVideo.src = url;
+            el.previewBox.classList.remove('hidden');
+          }
+          showToast('多語言影片已合併完成，請點擊下載！', 'success');
+        } catch (err) {
+          const msg = String(err?.message || err);
+          if (running || /abort|memory|out of bounds|OOM|terminated/i.test(msg)) {
+            resetEngine();
+            appendLog('[INFO] 引擎已重置。若是記憶體不足，請改用下方「本機終端機指令」。');
+          }
+          el.progressSpinner.classList.add('hidden');
+          el.progressTitle.textContent = '合併失敗';
+          el.logOutput.classList.remove('hidden');
+          appendLog(`[ERROR] ${msg}`);
+          showToast(`合併失敗：${msg}`, 'error');
+          el.cliPanel.classList.remove('hidden');
+        } finally {
+          if (ffmpeg && onProgress) { try { ffmpeg.off('progress', onProgress); } catch (_) {} }
+          if (ffmpeg && onLog) { try { ffmpeg.off('log', onLog); } catch (_) {} }
+          if (ffmpeg) {
+            try { await ffmpeg.deleteFile(outFileName); } catch (_) {}
+            for (const f of tmpFiles) { try { await ffmpeg.deleteFile(f); } catch (_) {} }
+            for (const d of mountedDirs) { try { await ffmpeg.unmount(d); } catch (_) {} }
+          }
+          state.busy = false;
+          updateButtons();
+        }
+      });
+
+      renderLanguageList();
+    });
+  </script>
+</body>
+</html>
