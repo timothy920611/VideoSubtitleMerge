@@ -71,6 +71,16 @@
     #player-stage {
       container-type: inline-size;
     }
+    #player-stage:fullscreen,
+    #player-stage:-webkit-full-screen {
+      width: 100vw;
+      height: 100vh;
+      background: #000;
+    }
+    #player-stage:fullscreen #subtitle-overlay,
+    #player-stage:-webkit-full-screen #subtitle-overlay {
+      bottom: 72px;
+    }
 
     /* 預覽字幕固定於畫面下方，使用半透明毛玻璃膠囊 */
     #subtitle-overlay {
@@ -199,9 +209,9 @@
     }
 
     #main-video::cue {
-      font-size: 0.95rem;
+      font-size: var(--cue-font-size, 1.15rem);
       line-height: 1.45;
-      background-color: rgba(18, 18, 22, 0.82);
+      background-color: rgba(18, 18, 22, 0.84);
       color: #f5f5f7;
     }
     #main-video::-webkit-media-text-track-container {
@@ -460,14 +470,15 @@
             </div>
             <div class="flex items-center gap-2 shrink-0">
               <span id="sync-indicator" class="hidden text-[11px] px-2.5 py-0.5 rounded-full bg-[#30d158]/15 text-[#15803d] border border-[#30d158]/30 font-medium">雙軌同步中</span>
-              <button id="fullscreen-btn" type="button" title="全螢幕預覽（含置底字幕）" class="apple-btn p-1.5 rounded-lg bg-slate-900/[0.04] hover:bg-slate-900/[0.08] text-slate-700 border border-slate-900/[0.08]">
+              <button id="fullscreen-btn" type="button" title="全螢幕預覽（含置底字幕）" aria-label="全螢幕預覽（含字幕）" class="apple-btn px-2.5 py-1 rounded-lg bg-slate-900/[0.04] hover:bg-slate-900/[0.08] text-slate-700 border border-slate-900/[0.08] inline-flex items-center gap-1.5 text-[11px] font-medium">
                 <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
+                <span>全螢幕</span>
               </button>
             </div>
           </div>
 
           <div id="player-stage" class="relative bg-black aspect-video flex items-center justify-center overflow-hidden">
-            <video id="main-video" controls playsinline preload="metadata" width="1280" height="720" aria-label="多語言影片主預覽播放器" class="w-full h-full object-contain"></video>
+            <video id="main-video" controls controlsList="nodownload nofullscreen" playsinline preload="metadata" width="1280" height="720" aria-label="多語言影片主預覽播放器" class="w-full h-full object-contain"></video>
             <video id="audio-sync-player" playsinline preload="metadata" aria-hidden="true" class="hidden"></video>
 
             <!-- Bottom-Anchored Subtitle Pill -->
@@ -797,14 +808,37 @@
         return cues;
       }
 
+      let nativeTextTrack = null;
+      let isNativeVideoFullscreen = false;
+
+      function syncNativeTextTrackCues(cues) {
+        if (!el.mainVideo || typeof el.mainVideo.addTextTrack !== 'function') return;
+        if (!nativeTextTrack) {
+          nativeTextTrack = el.mainVideo.addTextTrack('subtitles', '預覽字幕', 'und');
+        }
+        while (nativeTextTrack.cues && nativeTextTrack.cues.length > 0) {
+          nativeTextTrack.removeCue(nativeTextTrack.cues[0]);
+        }
+        if (typeof VTTCue === 'function' && Array.isArray(cues)) {
+          cues.forEach(c => {
+            try {
+              nativeTextTrack.addCue(new VTTCue(c.start, c.end, c.text));
+            } catch (_) {}
+          });
+        }
+        nativeTextTrack.mode = isNativeVideoFullscreen ? 'showing' : 'hidden';
+      }
+
       async function loadSubtitleCues(track) {
         if (!track || !track.subtitleUrl) {
           state.activeCues = [];
           el.subtitleText.textContent = '';
+          syncNativeTextTrackCues([]);
           return;
         }
         if (track.cachedCues) {
           state.activeCues = track.cachedCues;
+          syncNativeTextTrackCues(track.cachedCues);
           updateSubtitleAtTime(el.mainVideo.currentTime || 0);
           return;
         }
@@ -814,10 +848,12 @@
           const vtt = await res.text();
           track.cachedCues = parseWebVTT(vtt);
           state.activeCues = track.cachedCues;
+          syncNativeTextTrackCues(track.cachedCues);
           updateSubtitleAtTime(el.mainVideo.currentTime || 0);
         } catch (err) {
           state.activeCues = [];
           el.subtitleText.textContent = '';
+          syncNativeTextTrackCues([]);
           showToast(`無法載入該語系字幕 (${err.message})`, 'warn');
         }
       }
@@ -1225,6 +1261,7 @@
         state.subSizePx = clamped;
         el.subtitleText.style.setProperty('--sub-font-px', `${clamped}px`);
         el.subtitleText.style.setProperty('--sub-font-weight', clamped >= 20 ? '600' : '500');
+        el.mainVideo.style.setProperty('--cue-font-size', `${Math.round(clamped * 1.15)}px`);
 
         el.subSizeSlider.value = String(clamped);
         el.subSizeSlider.setAttribute('aria-valuetext', `${clamped}px`);
@@ -1254,12 +1291,37 @@
 
       applySubtitleSize(state.subSizePx);
 
-      el.fullscreenBtn.addEventListener('click', () => {
-        if (document.fullscreenElement) {
-          document.exitFullscreen().catch(() => {});
-        } else if (el.playerStage.requestFullscreen) {
-          el.playerStage.requestFullscreen().catch(() => {});
+      function toggleStageFullscreen() {
+        const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+        if (fsEl) {
+          const exit = document.exitFullscreen || document.webkitExitFullscreen;
+          if (exit) Promise.resolve(exit.call(document)).catch(() => {});
+        } else {
+          const req = el.playerStage.requestFullscreen || el.playerStage.webkitRequestFullscreen;
+          if (req) Promise.resolve(req.call(el.playerStage)).catch(() => {});
         }
+      }
+
+      el.fullscreenBtn.addEventListener('click', toggleStageFullscreen);
+
+      function handleFullscreenChange() {
+        const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+        isNativeVideoFullscreen = fsEl === el.mainVideo;
+        if (nativeTextTrack) {
+          nativeTextTrack.mode = isNativeVideoFullscreen ? 'showing' : 'hidden';
+        }
+        const label = el.fullscreenBtn.querySelector('span');
+        if (label) label.textContent = fsEl ? '結束全螢幕' : '全螢幕';
+      }
+      document.addEventListener('fullscreenchange', handleFullscreenChange);
+      document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
+      el.mainVideo.addEventListener('webkitbeginfullscreen', () => {
+        isNativeVideoFullscreen = true;
+        if (nativeTextTrack) nativeTextTrack.mode = 'showing';
+      });
+      el.mainVideo.addEventListener('webkitendfullscreen', () => {
+        isNativeVideoFullscreen = false;
+        if (nativeTextTrack) nativeTextTrack.mode = 'hidden';
       });
 
       function isSeparateAudio() {
