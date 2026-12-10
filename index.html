@@ -83,6 +83,21 @@
       bottom: 84px;
     }
 
+    /* 環境微光（參考 movi-player Ambient Mode） */
+    #player-ambient-glow {
+      position: absolute;
+      inset: -18px;
+      z-index: 0;
+      filter: blur(44px) saturate(160%);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 400ms ease;
+      border-radius: 1.5rem;
+    }
+    #player-ambient-glow.is-active {
+      opacity: 0.42;
+    }
+
     /* Media Chrome 開源 Web Components 播放器樣式 */
     media-controller {
       display: block;
@@ -530,99 +545,44 @@
       </div>
     </section>
 
-    <!-- Main Workbench: Player + Track List (Left) & 1-Tap Track Mixer (Right) -->
-    <div class="grid grid-cols-1 lg:grid-cols-[340px_1fr] gap-5 items-start">
-      <!-- Left Column: Sticky Translucent 1-Tap Track Mixer -->
-      <aside class="glass-surface rounded-2xl p-4 sm:p-5 space-y-4 lg:sticky lg:top-20">
-        <div class="flex items-center justify-between pb-3 border-b border-slate-900/[0.08]">
-          <h2 class="text-sm font-semibold text-slate-900 flex items-center gap-2">
-            <i data-lucide="sliders-horizontal" class="w-4 h-4 text-[#0066cc]"></i>
-            預覽軌道切換
-          </h2>
-          <span class="text-[11px] text-slate-500">即時生效</span>
-        </div>
-
+    <!-- Main Workbench: Minimal Left Sidebar (Video Source + Languages) & Right Player -->
+    <div class="grid grid-cols-1 lg:grid-cols-[300px_1fr] gap-5 items-start">
+      <!-- Left Column: Video Source + Loaded Languages -->
+      <aside class="glass-surface rounded-2xl p-4 space-y-4 lg:sticky lg:top-20">
         <!-- Video Track Pills -->
         <div class="space-y-2">
           <div class="flex items-center justify-between text-xs">
-            <span class="font-medium text-slate-700 flex items-center gap-1.5">
-              <i data-lucide="film" class="w-3.5 h-3.5 text-[#0066cc]"></i> 畫面來源
+            <span class="font-semibold text-slate-900 flex items-center gap-1.5">
+              <i data-lucide="film" class="w-3.5 h-3.5 text-[#0066cc]" aria-hidden="true"></i> 畫面來源
             </span>
+            <span class="text-[11px] text-slate-400">即時切換</span>
           </div>
           <div id="pills-video" class="flex flex-wrap gap-1.5"></div>
         </div>
 
-        <!-- Resolution Segmented Control -->
-        <div class="space-y-2">
-          <span class="block text-xs font-medium text-slate-700">影像畫質</span>
-          <div id="pills-resolution" class="inline-flex flex-wrap gap-1 p-1 rounded-xl bg-slate-900/[0.05] border border-slate-900/[0.07] w-full"></div>
-        </div>
-
-        <!-- Audio Track Pills -->
-        <div class="space-y-2 pt-2 border-t border-slate-900/[0.07]">
-          <span class="font-medium text-xs text-slate-700 flex items-center gap-1.5">
-            <i data-lucide="volume-2" class="w-3.5 h-3.5 text-[#15803d]"></i> 聲音來源
-          </span>
-          <div id="pills-audio" class="flex flex-wrap gap-1.5"></div>
-        </div>
-
-        <!-- Subtitle Track Pills -->
-        <div class="space-y-2 pt-2 border-t border-slate-900/[0.07]">
-          <span class="font-medium text-xs text-slate-700 flex items-center gap-1.5">
-            <i data-lucide="captions" class="w-3.5 h-3.5 text-[#b45309]"></i> 字幕來源
-          </span>
-          <div id="pills-subtitle" class="flex flex-wrap gap-1.5"></div>
-        </div>
-
-        <!-- Subtitle Size Control: Quick Presets + Native Range Slider -->
-        <div class="pt-2.5 border-t border-slate-900/[0.07] space-y-2">
-          <div class="flex items-center justify-between gap-2">
-            <label for="sub-size-slider" class="text-xs font-medium text-slate-700">
-              字幕大小 <span id="sub-size-value" class="text-[11px] text-slate-500 tabular-nums ml-1">16px</span>
-            </label>
-            <div id="sub-size-group" class="inline-flex p-0.5 rounded-lg bg-slate-900/[0.06] border border-slate-900/[0.07]">
-              <button type="button" data-sub-px="14" aria-pressed="false" class="segmented-pill px-2.5 py-1 rounded-md text-[11px] font-medium text-slate-600">小</button>
-              <button type="button" data-sub-px="16" aria-pressed="true" class="segmented-pill px-2.5 py-1 rounded-md text-[11px] font-medium bg-white text-slate-900 shadow-sm">中</button>
-              <button type="button" data-sub-px="22" aria-pressed="false" class="segmented-pill px-2.5 py-1 rounded-md text-[11px] font-medium text-slate-600">大</button>
+        <!-- Loaded Languages List -->
+        <div class="space-y-2.5 pt-3 border-t border-slate-900/[0.08]">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <h2 class="text-xs font-semibold text-slate-900">包含語言</h2>
+              <span id="track-count-badge" class="tabular-nums px-2 py-0.5 rounded-full text-[11px] bg-slate-900/[0.05] text-slate-600 border border-slate-900/[0.08]">0 軌</span>
             </div>
+            <button id="clear-all-btn" type="button" class="hidden apple-btn text-[11px] text-slate-500 hover:text-red-600 flex items-center gap-1">
+              <i data-lucide="trash-2" class="w-3 h-3" aria-hidden="true"></i>
+              <span>清除</span>
+            </button>
           </div>
-          <input
-            type="range"
-            id="sub-size-slider"
-            class="sub-range-slider"
-            min="12"
-            max="40"
-            step="1"
-            value="16"
-            aria-valuetext="16px"
-          />
+          <div id="track-list" class="space-y-2 max-h-[360px] overflow-y-auto pr-0.5"></div>
         </div>
-
-
       </aside>
-      <!-- Right Column: Preview Player + Track List -->
-      <section class="space-y-4 min-w-0">
-        <!-- Cinema Player Stage -->
-        <div class="glass-surface rounded-2xl overflow-hidden">
-          <div class="px-4 py-2.5 border-b border-slate-900/[0.07] flex items-center justify-between gap-3">
-            <div class="flex items-center gap-2.5 min-w-0">
-              <span id="player-mix-label" class="text-xs font-medium text-slate-700 truncate">尚未載入影片，請貼上 JW.org 連結</span>
-            </div>
-            <div class="flex items-center gap-1.5 shrink-0">
-              <span id="sync-indicator" class="hidden text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium mr-1">雙軌同步中</span>
-              <button id="seek-back-btn" type="button" disabled title="快退 10 秒（快捷鍵 J）" aria-label="快退 10 秒" class="apple-btn px-2.5 py-1 rounded-lg bg-slate-900/[0.04] hover:bg-slate-900/[0.08] disabled:opacity-35 disabled:pointer-events-none text-slate-700 border border-slate-900/[0.08] inline-flex items-center gap-1 text-[11px] font-medium tabular-nums">
-                <i data-lucide="rotate-ccw" class="w-3.5 h-3.5" aria-hidden="true"></i>
-                <span>10s</span>
-              </button>
-              <button id="seek-fwd-btn" type="button" disabled title="快進 10 秒（快捷鍵 L）" aria-label="快進 10 秒" class="apple-btn px-2.5 py-1 rounded-lg bg-slate-900/[0.04] hover:bg-slate-900/[0.08] disabled:opacity-35 disabled:pointer-events-none text-slate-700 border border-slate-900/[0.08] inline-flex items-center gap-1 text-[11px] font-medium tabular-nums">
-                <span>10s</span>
-                <i data-lucide="rotate-cw" class="w-3.5 h-3.5" aria-hidden="true"></i>
-              </button>
-              <button id="fullscreen-btn" type="button" title="全螢幕預覽（含置底字幕）" aria-label="全螢幕預覽（含字幕）" class="apple-btn px-2.5 py-1 rounded-lg bg-slate-900/[0.04] hover:bg-slate-900/[0.08] text-slate-700 border border-slate-900/[0.08] inline-flex items-center gap-1.5 text-[11px] font-medium">
-                <i data-lucide="maximize-2" class="w-3.5 h-3.5" aria-hidden="true"></i>
-                <span>全螢幕</span>
-              </button>
-            </div>
+
+      <!-- Right Column: Clean Cinema Player -->
+      <section class="min-w-0 relative">
+        <canvas id="player-ambient-glow" width="32" height="18" aria-hidden="true"></canvas>
+        <div class="glass-surface rounded-2xl overflow-hidden relative z-10">
+          <div class="px-4 py-2 border-b border-slate-900/[0.07] flex items-center justify-between gap-3">
+            <span id="player-mix-label" class="text-xs font-medium text-slate-700 truncate">尚未載入影片，請貼上 JW.org 連結</span>
+            <span id="sync-indicator" class="hidden shrink-0 text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium">雙軌同步中</span>
           </div>
 
           <div id="player-stage" class="relative bg-black aspect-video flex items-center justify-center overflow-hidden select-none">
@@ -639,6 +599,27 @@
               <div id="subtitle-overlay">
                 <span id="subtitle-text"></span>
               </div>
+
+              <!-- Floating Menus placed directly inside media-controller so media-control-bar never clips them -->
+              <div id="yt-cc-menu" class="hidden absolute right-3 bottom-16 w-60 rounded-xl bg-neutral-900/95 backdrop-blur-xl border border-white/15 shadow-2xl p-2.5 text-xs text-white space-y-2.5 z-50">
+                <div>
+                  <div class="text-[11px] text-white/55 font-medium mb-1">選擇字幕</div>
+                  <div id="yt-cc-list" class="space-y-0.5 max-h-40 overflow-y-auto"></div>
+                </div>
+                <div class="pt-2 border-t border-white/10 space-y-1.5">
+                  <div class="flex items-center justify-between">
+                    <label for="sub-size-slider" class="text-[11px] text-white/75 font-medium">字幕大小 <span id="sub-size-value" class="text-white/50 tabular-nums ml-1">16px</span></label>
+                    <div id="sub-size-group" class="inline-flex p-0.5 rounded-md bg-white/10">
+                      <button type="button" data-sub-px="14" aria-pressed="false" class="segmented-pill px-2 py-0.5 rounded text-[10px] font-medium text-white/70">小</button>
+                      <button type="button" data-sub-px="16" aria-pressed="true" class="segmented-pill px-2 py-0.5 rounded text-[10px] font-medium bg-white text-slate-900 shadow-sm">中</button>
+                      <button type="button" data-sub-px="22" aria-pressed="false" class="segmented-pill px-2 py-0.5 rounded text-[10px] font-medium text-white/70">大</button>
+                    </div>
+                  </div>
+                  <input type="range" id="sub-size-slider" class="sub-range-slider" min="12" max="40" step="1" value="16" aria-valuetext="16px" />
+                </div>
+              </div>
+
+              <div id="yt-settings-menu" class="hidden absolute right-3 bottom-16 w-64 max-h-72 overflow-y-auto rounded-xl bg-neutral-900/95 backdrop-blur-xl border border-white/15 shadow-2xl p-2.5 text-xs text-white space-y-2.5 z-50"></div>
 
               <!-- Media Chrome Bottom Bar -->
               <div id="yt-controls" class="mc-bottom-chrome hidden">
@@ -660,24 +641,17 @@
 
                   <media-playback-rate-button rates="0.75 1 1.25 1.5 2"></media-playback-rate-button>
 
-                  <!-- CC Subtitle Menu -->
-                  <div class="relative">
-                    <button id="yt-cc-btn" type="button" aria-expanded="false" aria-controls="yt-cc-menu" title="字幕選單（C）" class="px-2 py-1.5 rounded-lg text-white hover:bg-white/15 transition-colors inline-flex items-center gap-1 text-xs font-medium">
-                      <i data-lucide="captions" class="w-4 h-4" aria-hidden="true"></i>
-                      <span id="yt-cc-badge" class="hidden sm:inline text-[11px]">字幕</span>
-                    </button>
-                    <div id="yt-cc-menu" class="hidden absolute right-0 bottom-full mb-2 w-48 rounded-xl bg-neutral-900/95 backdrop-blur-xl border border-white/15 shadow-2xl p-1.5 text-xs text-white z-40"></div>
-                  </div>
+                  <button id="yt-cc-btn" type="button" aria-expanded="false" aria-controls="yt-cc-menu" title="字幕與大小設定（C）" class="px-2 py-1.5 rounded-lg text-white hover:bg-white/15 transition-colors inline-flex items-center gap-1 text-xs font-medium cursor-pointer">
+                    <i data-lucide="captions" class="w-4 h-4" aria-hidden="true"></i>
+                    <span id="yt-cc-badge" class="hidden sm:inline text-[11px]">字幕</span>
+                  </button>
 
-                  <!-- Settings Menu (Audio / Video / Resolution) -->
-                  <div class="relative">
-                    <button id="yt-settings-btn" type="button" aria-expanded="false" aria-controls="yt-settings-menu" title="音源、畫面與畫質設定" class="px-2 py-1.5 rounded-lg text-white hover:bg-white/15 transition-colors inline-flex items-center gap-1 text-xs font-medium">
-                      <i data-lucide="settings" class="w-4 h-4" aria-hidden="true"></i>
-                      <span class="hidden sm:inline text-[11px]">音源/畫質</span>
-                    </button>
-                    <div id="yt-settings-menu" class="hidden absolute right-0 bottom-full mb-2 w-64 max-h-72 overflow-y-auto rounded-xl bg-neutral-900/95 backdrop-blur-xl border border-white/15 shadow-2xl p-2.5 text-xs text-white space-y-2.5 z-40"></div>
-                  </div>
+                  <button id="yt-settings-btn" type="button" aria-expanded="false" aria-controls="yt-settings-menu" title="音源與畫質設定" class="px-2 py-1.5 rounded-lg text-white hover:bg-white/15 transition-colors inline-flex items-center gap-1 text-xs font-medium cursor-pointer">
+                    <i data-lucide="settings" class="w-4 h-4" aria-hidden="true"></i>
+                    <span id="yt-audio-badge" class="hidden sm:inline text-[11px]">音源</span>
+                  </button>
 
+                  <media-pip-button></media-pip-button>
                   <media-fullscreen-button></media-fullscreen-button>
                 </media-control-bar>
               </div>
@@ -689,28 +663,11 @@
                 <i data-lucide="play-circle" class="w-6 h-6"></i>
               </div>
               <p class="text-sm font-semibold text-slate-800">貼上 JW.org 影片連結即可預覽</p>
-              <p class="text-xs text-slate-500 mt-1">免下載、免轉檔，直接混搭不同語言的畫面、聲音與字幕</p>
+              <p class="text-xs text-slate-500 mt-1">免下載、免轉檔，在播放器內直接切換音源與字幕</p>
             </div>
           </div>
-        </div>
-
-        <!-- Loaded Language Tracks -->
-        <div class="space-y-2.5">
-          <div class="flex items-center justify-between px-1">
-            <div class="flex items-center gap-2">
-              <h2 class="text-sm font-semibold text-slate-900">已載入的語言軌道</h2>
-              <span id="track-count-badge" class="tabular-nums px-2 py-0.5 rounded-full text-[11px] bg-slate-900/[0.05] text-slate-600 border border-slate-900/[0.08]">0 軌</span>
-            </div>
-            <button id="clear-all-btn" type="button" class="hidden apple-btn text-xs text-slate-500 hover:text-red-600 flex items-center gap-1">
-              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-              <span>全部清除</span>
-            </button>
-          </div>
-
-          <div id="track-list" class="space-y-2"></div>
         </div>
       </section>
-
     </div>
   </main>
 
@@ -812,6 +769,7 @@
         subTrackId: 'none',
         selectedResolution: '720p',
         subSizePx: 16,
+        ambientMode: false,
         activeCues: [],
         lastLoadedVideoSrc: '',
         lastLoadedAudioSrc: '',
@@ -833,9 +791,6 @@
         playerEmpty: document.getElementById('player-empty'),
         playerMixLabel: document.getElementById('player-mix-label'),
         syncIndicator: document.getElementById('sync-indicator'),
-        fullscreenBtn: document.getElementById('fullscreen-btn'),
-        seekBackBtn: document.getElementById('seek-back-btn'),
-        seekFwdBtn: document.getElementById('seek-fwd-btn'),
         seekHud: document.getElementById('seek-hud'),
         openTutorialBtn: document.getElementById('open-tutorial-btn'),
         tutorialDialog: document.getElementById('tutorial-dialog'),
@@ -848,16 +803,28 @@
         ytCcMenu: document.getElementById('yt-cc-menu'),
         ytSettingsBtn: document.getElementById('yt-settings-btn'),
         ytSettingsMenu: document.getElementById('yt-settings-menu'),
+        ambientGlow: document.getElementById('player-ambient-glow'),
         mainVideo: document.getElementById('main-video'),
         audioSync: document.getElementById('audio-sync-player'),
         subtitleText: document.getElementById('subtitle-text'),
         pillsVideo: document.getElementById('pills-video'),
-        pillsResolution: document.getElementById('pills-resolution'),
-        pillsAudio: document.getElementById('pills-audio'),
-        pillsSubtitle: document.getElementById('pills-subtitle'),
         subSizeGroup: document.getElementById('sub-size-group'),
         subSizeSlider: document.getElementById('sub-size-slider'),
         subSizeValue: document.getElementById('sub-size-value'),
+        seekHud: document.getElementById('seek-hud'),
+        openTutorialBtn: document.getElementById('open-tutorial-btn'),
+        tutorialDialog: document.getElementById('tutorial-dialog'),
+        mediaCtrl: document.getElementById('media-ctrl'),
+        ytControls: document.getElementById('yt-controls'),
+        ytMuteBtn: document.getElementById('yt-mute-btn'),
+        ytVolume: document.getElementById('yt-volume'),
+        ytCcBtn: document.getElementById('yt-cc-btn'),
+        ytCcBadge: document.getElementById('yt-cc-badge'),
+        ytCcMenu: document.getElementById('yt-cc-menu'),
+        ytCcList: document.getElementById('yt-cc-list'),
+        ytSettingsBtn: document.getElementById('yt-settings-btn'),
+        ytAudioBadge: document.getElementById('yt-audio-badge'),
+        ytSettingsMenu: document.getElementById('yt-settings-menu'),
       };
 
       function announceText(msg) {
@@ -1154,8 +1121,6 @@
           el.audioSync.removeAttribute('src');
           el.subtitleText.textContent = '';
           el.syncIndicator.classList.add('hidden');
-          el.seekBackBtn.disabled = true;
-          el.seekFwdBtn.disabled = true;
           el.ytControls.classList.add('hidden');
           el.playerMixLabel.textContent = '尚未載入影片，請貼上 JW.org 連結';
           return;
@@ -1163,8 +1128,6 @@
 
         el.playerEmpty.classList.add('hidden');
         el.ytControls.classList.remove('hidden');
-        el.seekBackBtn.disabled = false;
-        el.seekFwdBtn.disabled = false;
         const wasPlaying = !el.mainVideo.paused && !el.mainVideo.ended;
         const savedTime = preserveTime ? (el.mainVideo.currentTime || 0) : 0;
 
@@ -1221,16 +1184,10 @@
 
       function renderMixerPills() {
         el.pillsVideo.innerHTML = '';
-        el.pillsAudio.innerHTML = '';
-        el.pillsSubtitle.innerHTML = '';
-        el.pillsResolution.innerHTML = '';
 
         if (!state.tracks.length) {
-          const emptyChip = '<span class="text-xs text-slate-400">尚未載入軌道</span>';
-          el.pillsVideo.innerHTML = emptyChip;
-          el.pillsAudio.innerHTML = emptyChip;
-          el.pillsSubtitle.innerHTML = '<span class="text-xs text-slate-400">關閉字幕</span>';
-          el.pillsResolution.innerHTML = '<span class="px-2.5 py-1 text-xs text-slate-400">—</span>';
+          el.pillsVideo.innerHTML = '<span class="text-xs text-slate-400">尚未載入軌道</span>';
+          if (typeof renderYtMenus === 'function') renderYtMenus();
           return;
         }
 
@@ -1241,70 +1198,27 @@
           state.subTrackId = firstSub ? String(firstSub.id) : 'none';
         }
 
-        const makePill = (label, active, activeClass, dataset) => {
+        const activeV = state.tracks.find(t => t.id === state.videoTrackId);
+        if (activeV && !activeV.files.some(f => f.label === state.selectedResolution)) {
+          state.selectedResolution = activeV.files[0]?.label || '';
+        }
+
+        state.tracks.forEach(t => {
           const btn = document.createElement('button');
           btn.type = 'button';
+          const active = t.id === state.videoTrackId;
           btn.className = `segmented-pill px-3 py-1.5 rounded-xl text-xs font-medium border ${
             active
-              ? activeClass
+              ? 'bg-[#0066cc] text-white border-[#0066cc] shadow-sm'
               : 'bg-slate-900/[0.04] hover:bg-slate-900/[0.08] text-slate-700 border-slate-900/[0.08]'
           }`;
           btn.setAttribute('aria-pressed', active ? 'true' : 'false');
-          btn.textContent = label;
-          Object.entries(dataset).forEach(([k, v]) => { btn.dataset[k] = v; });
-          return btn;
-        };
-
-        state.tracks.forEach((t, idx) => {
-          const tag = t.label || t.wtlocale;
-          el.pillsVideo.appendChild(makePill(
-            tag,
-            t.id === state.videoTrackId,
-            'bg-[#0066cc] text-white border-[#0066cc] shadow-sm',
-            { mixVideo: String(t.id) }
-          ));
-          el.pillsAudio.appendChild(makePill(
-            tag,
-            t.id === state.audioTrackId,
-            'bg-emerald-50 text-emerald-700 border-emerald-300',
-            { mixAudio: String(t.id) }
-          ));
-          if (t.subtitleUrl) {
-            el.pillsSubtitle.appendChild(makePill(
-              tag,
-              String(t.id) === String(state.subTrackId),
-              'bg-amber-50 text-amber-800 border-amber-300',
-              { mixSub: String(t.id) }
-            ));
-          }
+          btn.textContent = t.label || t.wtlocale;
+          btn.dataset.mixVideo = String(t.id);
+          el.pillsVideo.appendChild(btn);
         });
 
-        el.pillsSubtitle.appendChild(makePill(
-          '關閉',
-          state.subTrackId === 'none',
-          'bg-slate-800 text-white border-slate-800 shadow-sm',
-          { mixSub: 'none' }
-        ));
-
         if (typeof renderYtMenus === 'function') renderYtMenus();
-        const activeV = state.tracks.find(t => t.id === state.videoTrackId);
-        if (activeV) {
-          if (!activeV.files.some(f => f.label === state.selectedResolution)) {
-            state.selectedResolution = activeV.files[0]?.label || '';
-          }
-          activeV.files.forEach(f => {
-            const active = f.label === state.selectedResolution;
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.dataset.mixRes = f.label;
-            btn.setAttribute('aria-pressed', active ? 'true' : 'false');
-            btn.className = `segmented-pill flex-1 px-2.5 py-1 rounded-lg text-[11px] font-medium tabular-nums ${
-              active ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
-            }`;
-            btn.textContent = f.label;
-            el.pillsResolution.appendChild(btn);
-          });
-        }
       }
 
       function renderTrackList() {
@@ -1328,24 +1242,23 @@
         state.tracks.forEach((t, idx) => {
           const color = TRACK_COLORS[idx % TRACK_COLORS.length];
           const card = document.createElement('div');
-          card.className = 'glass-surface rounded-2xl px-4 py-3 flex items-center justify-between gap-3';
+          card.className = 'glass-well rounded-xl px-3 py-2 flex items-center justify-between gap-2';
           card.innerHTML = `
-            <div class="flex items-center gap-3 min-w-0 flex-1">
-              <span class="w-1 h-8 rounded-full shrink-0" style="background-color: ${color};"></span>
-              <div class="min-w-0 flex-1 space-y-1">
-                <div class="flex flex-wrap items-center gap-2">
-                  <input data-field="label" data-id="${t.id}" type="text" value="${escapeHtml(t.label)}" placeholder="語言名稱" title="點擊重新命名語言" class="min-w-0 w-32 sm:w-40 bg-slate-900/[0.04] hover:bg-slate-900/[0.07] focus:bg-white border border-slate-900/[0.1] focus:border-[#0066cc] rounded-lg px-2.5 py-1 text-xs sm:text-sm font-semibold text-slate-900 focus:outline-none transition-colors" />
-                  <span class="tabular-nums text-[11px] px-2 py-0.5 rounded-full bg-slate-900/[0.05] text-slate-600 border border-slate-900/[0.08]">${escapeHtml(t.wtlocale)}</span>
-                  <span class="text-[11px] font-medium ${t.subtitleUrl ? 'text-emerald-700' : 'text-slate-400'}">${t.subtitleUrl ? '含 VTT 字幕' : '無字幕'}</span>
+            <div class="flex items-center gap-2.5 min-w-0 flex-1">
+              <span class="w-1 h-7 rounded-full shrink-0" style="background-color: ${color};"></span>
+              <div class="min-w-0 flex-1 space-y-0.5">
+                <div class="flex items-center gap-1.5">
+                  <input data-field="label" data-id="${t.id}" type="text" value="${escapeHtml(t.label)}" placeholder="語言名稱" title="點擊重新命名語言" class="min-w-0 flex-1 bg-white/80 hover:bg-white focus:bg-white border border-slate-900/[0.08] focus:border-[#0066cc] rounded-md px-2 py-0.5 text-xs font-semibold text-slate-900 focus:outline-none transition-colors" />
+                  <span class="tabular-nums text-[10px] px-1.5 py-0.5 rounded bg-white text-slate-600 border border-slate-900/[0.08] shrink-0">${escapeHtml(t.wtlocale)}</span>
                 </div>
-                <div class="flex items-center gap-2 text-xs text-slate-600 truncate">
+                <div class="flex items-center gap-2 text-[11px] text-slate-500 truncate">
+                  <span class="${t.subtitleUrl ? 'text-emerald-700 font-medium' : 'text-slate-400'}">${t.subtitleUrl ? '含字幕' : '無字幕'}</span>
                   <span class="truncate">${escapeHtml(t.title)}</span>
-                  ${t.duration ? `<span class="tabular-nums text-slate-400 shrink-0">${escapeHtml(t.duration)}</span>` : ''}
                 </div>
               </div>
             </div>
-            <button type="button" data-action="remove" data-id="${t.id}" class="apple-btn p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors shrink-0" title="移除此軌道">
-              <i data-lucide="x" class="w-4 h-4"></i>
+            <button type="button" data-action="remove" data-id="${t.id}" class="apple-btn p-1 rounded-md text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors shrink-0" title="移除此語言">
+              <i data-lucide="x" class="w-3.5 h-3.5"></i>
             </button>
           `;
           el.trackList.appendChild(card);
@@ -1383,170 +1296,7 @@
             state.audioTrackId = track.id;
             state.subTrackId = track.subtitleUrl ? String(track.id) : 'none';
           }
-          // Media Chrome + 雙軌自訂選單互動邏輯
-      function togglePlayPause() {
-        if (!el.mainVideo.src) return;
-        if (el.mainVideo.paused || el.mainVideo.ended) {
-          el.mainVideo.play().catch(() => {});
-        } else {
-          el.mainVideo.pause();
-        }
-      }
-
-      function renderYtMenus() {
-        if (!el.ytCcMenu || !el.ytSettingsMenu) return;
-        const sTrack = state.subTrackId === 'none' ? null : state.tracks.find(t => t.id === Number(state.subTrackId));
-        el.ytCcBadge.textContent = sTrack ? sTrack.label : '關閉';
-        el.ytCcBtn.classList.toggle('text-amber-300', Boolean(sTrack));
-
-        let ccHtml = '<div class="px-2 py-1 text-[11px] text-white/50 font-medium">選擇字幕</div>';
-        ccHtml += `<button type="button" data-yt-sub="none" class="w-full text-left px-2.5 py-1.5 rounded-lg flex items-center justify-between hover:bg-white/10 ${state.subTrackId === 'none' ? 'bg-white/15 font-semibold' : ''}"><span>關閉字幕</span>${state.subTrackId === 'none' ? '<span>✓</span>' : ''}</button>`;
-        state.tracks.forEach(t => {
-          if (!t.subtitleUrl) return;
-          const active = String(t.id) === String(state.subTrackId);
-          ccHtml += `<button type="button" data-yt-sub="${t.id}" class="w-full text-left px-2.5 py-1.5 rounded-lg flex items-center justify-between hover:bg-white/10 ${active ? 'bg-white/15 font-semibold text-amber-300' : ''}"><span>${escapeHtml(t.label)}</span>${active ? '<span>✓</span>' : ''}</button>`;
-        });
-        el.ytCcMenu.innerHTML = ccHtml;
-
-        let setHtml = '';
-        setHtml += '<div><div class="text-[11px] text-white/50 font-medium mb-1">聲音來源 (音源)</div><div class="flex flex-wrap gap-1">';
-        state.tracks.forEach(t => {
-          const active = t.id === state.audioTrackId;
-          setHtml += `<button type="button" data-yt-audio="${t.id}" class="px-2 py-1 rounded-md text-[11px] border ${active ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200 font-semibold' : 'bg-white/5 border-white/10 text-white/80 hover:bg-white/15'}">${escapeHtml(t.label)}</button>`;
-        });
-        setHtml += '</div></div>';
-
-        setHtml += '<div><div class="text-[11px] text-white/50 font-medium mb-1">畫面來源</div><div class="flex flex-wrap gap-1">';
-        state.tracks.forEach(t => {
-          const active = t.id === state.videoTrackId;
-          setHtml += `<button type="button" data-yt-video="${t.id}" class="px-2 py-1 rounded-md text-[11px] border ${active ? 'bg-sky-500/30 border-sky-400 text-sky-200 font-semibold' : 'bg-white/5 border-white/10 text-white/80 hover:bg-white/15'}">${escapeHtml(t.label)}</button>`;
-        });
-        setHtml += '</div></div>';
-
-        const activeV = state.tracks.find(t => t.id === state.videoTrackId);
-        if (activeV && activeV.files.length) {
-          setHtml += '<div><div class="text-[11px] text-white/50 font-medium mb-1">影像畫質</div><div class="flex flex-wrap gap-1">';
-          activeV.files.forEach(f => {
-            const active = f.label === state.selectedResolution;
-            setHtml += `<button type="button" data-yt-res="${escapeHtml(f.label)}" class="px-2 py-1 rounded-md text-[11px] tabular-nums border ${active ? 'bg-white/25 border-white/50 text-white font-semibold' : 'bg-white/5 border-white/10 text-white/80 hover:bg-white/15'}">${escapeHtml(f.label)}</button>`;
-          });
-          setHtml += '</div></div>';
-        }
-        el.ytSettingsMenu.innerHTML = setHtml;
-      }
-
-      function closeYtMenus() {
-        el.ytCcMenu.classList.add('hidden');
-        el.ytSettingsMenu.classList.add('hidden');
-        el.ytCcBtn.setAttribute('aria-expanded', 'false');
-        el.ytSettingsBtn.setAttribute('aria-expanded', 'false');
-      }
-
-      el.ytCcBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const willOpen = el.ytCcMenu.classList.contains('hidden');
-        closeYtMenus();
-        if (willOpen) {
-          renderYtMenus();
-          el.ytCcMenu.classList.remove('hidden');
-          el.ytCcBtn.setAttribute('aria-expanded', 'true');
-        }
-      });
-
-      el.ytSettingsBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const willOpen = el.ytSettingsMenu.classList.contains('hidden');
-        closeYtMenus();
-        if (willOpen) {
-          renderYtMenus();
-          el.ytSettingsMenu.classList.remove('hidden');
-          el.ytSettingsBtn.setAttribute('aria-expanded', 'true');
-        }
-      });
-
-      el.ytCcMenu.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const btn = e.target.closest('[data-yt-sub]');
-        if (!btn) return;
-        state.subTrackId = btn.dataset.ytSub;
-        renderMixerPills();
-        applyPlaybackMix(true);
-        closeYtMenus();
-      });
-
-      el.ytSettingsMenu.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const aBtn = e.target.closest('[data-yt-audio]');
-        if (aBtn) {
-          state.audioTrackId = Number(aBtn.dataset.ytAudio);
-          renderMixerPills();
-          applyPlaybackMix(true);
-          return;
-        }
-        const vBtn = e.target.closest('[data-yt-video]');
-        if (vBtn) {
-          state.videoTrackId = Number(vBtn.dataset.ytVideo);
-          renderMixerPills();
-          applyPlaybackMix(true);
-          return;
-        }
-        const rBtn = e.target.closest('[data-yt-res]');
-        if (rBtn) {
-          state.selectedResolution = rBtn.dataset.ytRes;
-          renderMixerPills();
-          applyPlaybackMix(true);
-        }
-      });
-
-      document.addEventListener('click', () => closeYtMenus());
-
-      el.ytMuteBtn.addEventListener('click', () => {
-        userMuted = !userMuted;
-        syncEffectiveVolume();
-      });
-      el.ytVolume.addEventListener('input', () => {
-        userVolume = Number(el.ytVolume.value);
-        userMuted = userVolume === 0;
-        syncEffectiveVolume();
-      });
-
-      // 雙擊畫面左右側快退／快進 10 秒
-      el.mainVideo.addEventListener('dblclick', (e) => {
-        if (!el.mainVideo.src) return;
-        const rect = el.mainVideo.getBoundingClientRect();
-        const isLeft = (e.clientX - rect.left) < rect.width / 2;
-        seekBy(isLeft ? -10 : 10);
-      });
-
-      // Extra YouTube keyboard shortcuts: Space/K (play/pause), M (mute), C (subtitles), F (fullscreen)
-      document.addEventListener('keydown', (e) => {
-        if (e.metaKey || e.ctrlKey || e.altKey) return;
-        const tag = document.activeElement?.tagName;
-        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-        if (el.tutorialDialog?.open) return;
-        if (e.key === ' ' || e.key === 'k' || e.key === 'K') {
-          if (!el.mainVideo.src) return;
-          e.preventDefault();
-          togglePlayPause();
-        } else if (e.key === 'm' || e.key === 'M') {
-          userMuted = !userMuted;
-          syncEffectiveVolume();
-        } else if (e.key === 'f' || e.key === 'F') {
-          if (el.mainVideo.src) toggleStageFullscreen();
-        } else if (e.key === 'c' || e.key === 'C') {
-          if (!state.tracks.length) return;
-          if (state.subTrackId !== 'none') {
-            state.subTrackId = 'none';
-          } else {
-            const firstSub = state.tracks.find(t => t.subtitleUrl);
-            if (firstSub) state.subTrackId = String(firstSub.id);
-          }
-          renderMixerPills();
-          applyPlaybackMix(true);
-        }
-      });
-
-      renderTrackList();
+          renderTrackList();
           setStatus('即時串流就緒', 'ready');
           showToast(`已加入：${track.label} — ${track.title}`, 'success');
         } catch (err) {
@@ -1666,29 +1416,7 @@
         applyPlaybackMix(true);
       });
 
-      el.pillsResolution.addEventListener('click', (e) => {
-        const btn = e.target.closest('button[data-mix-res]');
-        if (!btn) return;
-        state.selectedResolution = btn.dataset.mixRes;
-        renderMixerPills();
-        applyPlaybackMix(true);
-      });
 
-      el.pillsAudio.addEventListener('click', (e) => {
-        const btn = e.target.closest('button[data-mix-audio]');
-        if (!btn) return;
-        state.audioTrackId = Number(btn.dataset.mixAudio);
-        renderMixerPills();
-        applyPlaybackMix(true);
-      });
-
-      el.pillsSubtitle.addEventListener('click', (e) => {
-        const btn = e.target.closest('button[data-mix-sub]');
-        if (!btn) return;
-        state.subTrackId = btn.dataset.mixSub;
-        renderMixerPills();
-        applyPlaybackMix(true);
-      });
 
       function applySubtitleSize(px) {
         const clamped = Math.min(40, Math.max(12, Math.round(Number(px) || 16)));
@@ -1708,8 +1436,8 @@
           const active = Number(b.dataset.subPx) === clamped;
           b.setAttribute('aria-pressed', active ? 'true' : 'false');
           b.className = active
-            ? 'segmented-pill px-2.5 py-1 rounded-md text-[11px] font-medium bg-white text-slate-900 shadow-sm'
-            : 'segmented-pill px-2.5 py-1 rounded-md text-[11px] font-medium text-slate-600';
+            ? 'segmented-pill px-2 py-0.5 rounded text-[10px] font-medium bg-white text-slate-900 shadow-sm'
+            : 'segmented-pill px-2 py-0.5 rounded text-[10px] font-medium text-white/70';
         });
       }
 
@@ -1737,16 +1465,12 @@
         }
       }
 
-      el.fullscreenBtn.addEventListener('click', toggleStageFullscreen);
-
       function handleFullscreenChange() {
         const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
         isNativeVideoFullscreen = fsEl === el.mainVideo;
         if (nativeTextTrack) {
           nativeTextTrack.mode = isNativeVideoFullscreen ? 'showing' : 'hidden';
         }
-        const label = el.fullscreenBtn.querySelector('span');
-        if (label) label.textContent = fsEl ? '結束全螢幕' : '全螢幕';
       }
       document.addEventListener('fullscreenchange', handleFullscreenChange);
       document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
@@ -1782,8 +1506,7 @@
         announceText(delta < 0 ? `已快退 ${Math.abs(delta)} 秒` : `已快進 ${delta} 秒`);
       }
 
-      el.seekBackBtn.addEventListener('click', () => seekBy(-10));
-      el.seekFwdBtn.addEventListener('click', () => seekBy(10));
+
 
       document.addEventListener('keydown', (e) => {
         if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -1882,6 +1605,197 @@
           if (Math.abs(el.audioSync.currentTime - t) > 0.25) {
             el.audioSync.currentTime = t;
           }
+        }
+      });
+
+      // Media Chrome + 播放器內建字幕／音源選單互動邏輯
+      function togglePlayPause() {
+        if (!el.mainVideo.src) return;
+        if (el.mainVideo.paused || el.mainVideo.ended) {
+          el.mainVideo.play().catch(() => {});
+        } else {
+          el.mainVideo.pause();
+        }
+      }
+
+      function renderYtMenus() {
+        if (!el.ytCcList || !el.ytSettingsMenu) return;
+        const sTrack = state.subTrackId === 'none' ? null : state.tracks.find(t => t.id === Number(state.subTrackId));
+        const aTrack = state.tracks.find(t => t.id === state.audioTrackId);
+        if (el.ytCcBadge) el.ytCcBadge.textContent = sTrack ? sTrack.label : '字幕';
+        if (el.ytAudioBadge) el.ytAudioBadge.textContent = aTrack ? aTrack.label : '音源';
+        el.ytCcBtn.classList.toggle('text-amber-300', Boolean(sTrack));
+
+        let ccHtml = `<button type="button" data-yt-sub="none" class="w-full text-left px-2.5 py-1.5 rounded-lg flex items-center justify-between hover:bg-white/10 ${state.subTrackId === 'none' ? 'bg-white/15 font-semibold' : ''}"><span>關閉字幕</span>${state.subTrackId === 'none' ? '<span>✓</span>' : ''}</button>`;
+        state.tracks.forEach(t => {
+          if (!t.subtitleUrl) return;
+          const active = String(t.id) === String(state.subTrackId);
+          ccHtml += `<button type="button" data-yt-sub="${t.id}" class="w-full text-left px-2.5 py-1.5 rounded-lg flex items-center justify-between hover:bg-white/10 ${active ? 'bg-white/15 font-semibold text-amber-300' : ''}"><span>${escapeHtml(t.label)}</span>${active ? '<span>✓</span>' : ''}</button>`;
+        });
+        el.ytCcList.innerHTML = ccHtml;
+
+        let setHtml = '';
+        setHtml += '<div><div class="text-[11px] text-white/55 font-medium mb-1">聲音來源 (音源)</div><div class="flex flex-wrap gap-1">';
+        if (!state.tracks.length) {
+          setHtml += '<span class="text-[11px] text-white/40">尚未載入軌道</span>';
+        } else {
+          state.tracks.forEach(t => {
+            const active = t.id === state.audioTrackId;
+            setHtml += `<button type="button" data-yt-audio="${t.id}" class="px-2.5 py-1 rounded-md text-[11px] border ${active ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200 font-semibold' : 'bg-white/5 border-white/10 text-white/80 hover:bg-white/15'}">${escapeHtml(t.label)}</button>`;
+          });
+        }
+        setHtml += '</div></div>';
+
+        const activeV = state.tracks.find(t => t.id === state.videoTrackId);
+        if (activeV && activeV.files.length) {
+          setHtml += '<div class="pt-2 border-t border-white/10"><div class="text-[11px] text-white/55 font-medium mb-1">影像畫質</div><div class="flex flex-wrap gap-1">';
+          activeV.files.forEach(f => {
+            const active = f.label === state.selectedResolution;
+            setHtml += `<button type="button" data-yt-res="${escapeHtml(f.label)}" class="px-2.5 py-1 rounded-md text-[11px] tabular-nums border ${active ? 'bg-white/25 border-white/50 text-white font-semibold' : 'bg-white/5 border-white/10 text-white/80 hover:bg-white/15'}">${escapeHtml(f.label)}</button>`;
+          });
+          setHtml += '</div></div>';
+        }
+        setHtml += `<div class="pt-2 border-t border-white/10 flex items-center justify-between"><span class="text-[11px] text-white/75 font-medium">環境微光模式 (G)</span><button type="button" data-yt-ambient="toggle" aria-pressed="${state.ambientMode ? 'true' : 'false'}" class="px-2.5 py-0.5 rounded-full text-[11px] border ${state.ambientMode ? 'bg-amber-500/25 border-amber-400 text-amber-200 font-semibold' : 'bg-white/5 border-white/15 text-white/70'}">${state.ambientMode ? '開啟' : '關閉'}</button></div>`;
+        el.ytSettingsMenu.innerHTML = setHtml;
+      }
+
+      function closeYtMenus() {
+        el.ytCcMenu.classList.add('hidden');
+        el.ytSettingsMenu.classList.add('hidden');
+        el.ytCcBtn.setAttribute('aria-expanded', 'false');
+        el.ytSettingsBtn.setAttribute('aria-expanded', 'false');
+        if (el.mediaCtrl) el.mediaCtrl.setAttribute('autohide', '2.5');
+      }
+
+      el.ytCcBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const willOpen = el.ytCcMenu.classList.contains('hidden');
+        closeYtMenus();
+        if (willOpen) {
+          renderYtMenus();
+          el.ytCcMenu.classList.remove('hidden');
+          el.ytCcBtn.setAttribute('aria-expanded', 'true');
+          if (el.mediaCtrl) el.mediaCtrl.setAttribute('autohide', '-1');
+        }
+      });
+
+      el.ytSettingsBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const willOpen = el.ytSettingsMenu.classList.contains('hidden');
+        closeYtMenus();
+        if (willOpen) {
+          renderYtMenus();
+          el.ytSettingsMenu.classList.remove('hidden');
+          el.ytSettingsBtn.setAttribute('aria-expanded', 'true');
+          if (el.mediaCtrl) el.mediaCtrl.setAttribute('autohide', '-1');
+        }
+      });
+
+      el.ytCcMenu.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const btn = e.target.closest('[data-yt-sub]');
+        if (!btn) return;
+        state.subTrackId = btn.dataset.ytSub;
+        renderMixerPills();
+        applyPlaybackMix(true);
+        closeYtMenus();
+      });
+
+      el.ytSettingsMenu.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const aBtn = e.target.closest('[data-yt-audio]');
+        if (aBtn) {
+          state.audioTrackId = Number(aBtn.dataset.ytAudio);
+          renderMixerPills();
+          applyPlaybackMix(true);
+          return;
+        }
+        const rBtn = e.target.closest('[data-yt-res]');
+        if (rBtn) {
+          state.selectedResolution = rBtn.dataset.ytRes;
+          renderMixerPills();
+          applyPlaybackMix(true);
+          return;
+        }
+        const ambBtn = e.target.closest('[data-yt-ambient]');
+        if (ambBtn) {
+          toggleAmbientMode();
+        }
+      });
+
+      let ambientTimer = null;
+      function toggleAmbientMode() {
+        state.ambientMode = !state.ambientMode;
+        if (el.ambientGlow) {
+          el.ambientGlow.classList.toggle('is-active', state.ambientMode && Boolean(el.mainVideo.src));
+        }
+        clearInterval(ambientTimer);
+        if (state.ambientMode && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          const ctx = el.ambientGlow?.getContext('2d');
+          const sample = () => {
+            if (!ctx || !el.mainVideo.src || el.mainVideo.readyState < 2) return;
+            try {
+              ctx.drawImage(el.mainVideo, 0, 0, el.ambientGlow.width, el.ambientGlow.height);
+            } catch (_) {
+              // Cross-origin fallback: soft warm-cool studio glow
+              const g = ctx.createLinearGradient(0, 0, 32, 18);
+              g.addColorStop(0, '#0ea5e9');
+              g.addColorStop(1, '#f59e0b');
+              ctx.fillStyle = g;
+              ctx.fillRect(0, 0, 32, 18);
+            }
+          };
+          sample();
+          ambientTimer = setInterval(sample, 250);
+        }
+        renderYtMenus();
+      }
+
+      document.addEventListener('click', () => closeYtMenus());
+
+      el.ytMuteBtn.addEventListener('click', () => {
+        userMuted = !userMuted;
+        syncEffectiveVolume();
+      });
+      el.ytVolume.addEventListener('input', () => {
+        userVolume = Number(el.ytVolume.value);
+        userMuted = userVolume === 0;
+        syncEffectiveVolume();
+      });
+
+      el.mainVideo.addEventListener('dblclick', (e) => {
+        if (!el.mainVideo.src) return;
+        const rect = el.mainVideo.getBoundingClientRect();
+        const isLeft = (e.clientX - rect.left) < rect.width / 2;
+        seekBy(isLeft ? -10 : 10);
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (e.metaKey || e.ctrlKey || e.altKey) return;
+        const tag = document.activeElement?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+        if (el.tutorialDialog?.open) return;
+        if (e.key === ' ' || e.key === 'k' || e.key === 'K') {
+          if (!el.mainVideo.src) return;
+          e.preventDefault();
+          togglePlayPause();
+        } else if (e.key === 'm' || e.key === 'M') {
+          userMuted = !userMuted;
+          syncEffectiveVolume();
+        } else if (e.key === 'f' || e.key === 'F') {
+          if (el.mainVideo.src) toggleStageFullscreen();
+        } else if (e.key === 'g' || e.key === 'G') {
+          if (el.mainVideo.src) toggleAmbientMode();
+        } else if (e.key === 'c' || e.key === 'C') {
+          if (!state.tracks.length) return;
+          if (state.subTrackId !== 'none') {
+            state.subTrackId = 'none';
+          } else {
+            const firstSub = state.tracks.find(t => t.subtitleUrl);
+            if (firstSub) state.subTrackId = String(firstSub.id);
+          }
+          renderMixerPills();
+          applyPlaybackMix(true);
         }
       });
 
