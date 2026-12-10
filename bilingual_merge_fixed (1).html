@@ -1,0 +1,1073 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>雙語影片字幕與音軌合併工具</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@ffmpeg/util@0.12.1/dist/umd/index.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #0b0f19;
+      color: #e2e8f0;
+    }
+    .drop-zone {
+      transition: border-color 0.2s ease, background-color 0.2s ease, transform 0.15s ease;
+    }
+    .drop-zone.drag-over {
+      border-color: #38bdf8;
+      background-color: rgba(56, 189, 248, 0.08);
+      transform: scale(1.005);
+    }
+    .glass-card {
+      background: rgba(17, 24, 39, 0.85);
+      border: 1px solid rgba(51, 65, 85, 0.7);
+      backdrop-filter: blur(12px);
+    }
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-sky-500/30 selection:text-sky-200">
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+
+  <div class="max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+    <!-- Header -->
+    <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-slate-800/80">
+      <div class="flex items-start gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center shrink-0 shadow-lg shadow-sky-500/20">
+          <i data-lucide="captions" class="w-5 h-5 text-white"></i>
+        </div>
+        <div>
+          <h1 class="text-xl sm:text-2xl font-bold text-white tracking-tight">雙語影片字幕與音軌合併工具</h1>
+          <p class="text-xs sm:text-sm text-slate-400 mt-0.5">
+            在瀏覽器本地合併兩部影片的字幕與音軌（免上傳伺服器），輸出可自由切換語言的 MP4 / MKV。
+          </p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <span id="engine-badge" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700">
+          <span id="engine-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+          <span id="engine-status-text">FFmpeg 引擎待命</span>
+        </span>
+      </div>
+    </header>
+
+    <!-- Step 1: Upload Two Videos -->
+    <section class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <!-- Video A Card -->
+      <div class="glass-card rounded-2xl p-4 sm:p-5 flex flex-col gap-4">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 text-xs font-semibold rounded-md bg-sky-500/20 text-sky-300 border border-sky-500/30">影片 A</span>
+            <h2 class="text-sm font-semibold text-slate-100">第一語言來源</h2>
+          </div>
+          <button id="clear-a-btn" type="button" class="hidden text-xs text-slate-400 hover:text-rose-400 transition-colors flex items-center gap-1">
+            <i data-lucide="x" class="w-3.5 h-3.5"></i> 清除
+          </button>
+        </div>
+
+        <label id="drop-a" for="file-a" class="drop-zone cursor-pointer rounded-xl border-2 border-dashed border-slate-700 hover:border-sky-500/70 bg-slate-900/60 p-5 text-center flex flex-col items-center justify-center gap-2 min-h-[132px]">
+          <input id="file-a" type="file" accept="video/*,.mp4,.mkv,.mov,.m4v,.webm" class="hidden" />
+          <div class="w-10 h-10 rounded-full bg-slate-800 flex items-center justify-center text-sky-400">
+            <i data-lucide="film" class="w-5 h-5"></i>
+          </div>
+          <div id="info-a-empty">
+            <p class="text-sm font-medium text-slate-200">點擊或拖曳影片 A 到這裡</p>
+            <p class="text-xs text-slate-500 mt-0.5">例如：lffv_CH_381_r720P.mp4</p>
+          </div>
+          <div id="info-a-filled" class="hidden w-full text-left space-y-1.5">
+            <p id="name-a" class="text-sm font-semibold text-sky-300 truncate"></p>
+            <div class="flex flex-wrap items-center gap-2 text-xs text-slate-400">
+              <span id="size-a" class="px-2 py-0.5 rounded bg-slate-800"></span>
+              <span id="probe-badge-a" class="px-2 py-0.5 rounded bg-slate-800 text-slate-300">等待偵測串流...</span>
+            </div>
+          </div>
+        </label>
+
+        <!-- Language & External Subtitle Settings for A -->
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label for="lang-a" class="block text-xs text-slate-400 mb-1">語言代碼 (ISO 639-2)</label>
+            <select id="lang-a" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-slate-100 focus:outline-none focus:border-sky-500">
+              <option value="chi">chi (中文)</option>
+              <option value="eng">eng (English)</option>
+              <option value="jpn">jpn (日本語)</option>
+              <option value="kor">kor (한국어)</option>
+              <option value="spa">spa (Español)</option>
+              <option value="fra">fra (Français)</option>
+              <option value="deu">deu (Deutsch)</option>
+              <option value="und">und (未指定)</option>
+            </select>
+          </div>
+          <div>
+            <label for="label-a" class="block text-xs text-slate-400 mb-1">播放器顯示名稱</label>
+            <input id="label-a" type="text" value="繁體中文" placeholder="例如：繁體中文" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-slate-100 focus:outline-none focus:border-sky-500" />
+          </div>
+        </div>
+
+        <!-- Detected streams A -->
+        <div id="streams-a" class="hidden bg-slate-900/70 rounded-xl p-3 border border-slate-800 space-y-2 text-xs"></div>
+
+        <!-- Optional external subtitle A -->
+        <div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-800/80">
+          <span class="text-xs text-slate-400 truncate" id="ext-sub-a-status">若影片無內嵌字幕，可額外掛載 .srt/.vtt</span>
+          <label for="ext-sub-a" class="cursor-pointer shrink-0 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-700 transition-colors">
+            選擇字幕檔
+            <input id="ext-sub-a" type="file" accept=".srt,.vtt,.ass,.ssa" class="hidden" />
+          </label>
+        </div>
+      </div>
+
+      <!-- Video B Card -->
+      <div class="glass-card rounded-2xl p-4 sm:p-5 flex flex-col gap-4">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 text-xs font-semibold rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">影片 B</span>
+            <h2 class="text-sm font-semibold text-slate-100">第二語言來源</h2>
+          </div>
+          <button id="clear-b-btn" type="button" class="hidden text-xs text-slate-400 hover:text-rose-400 transition-colors flex items-center gap-1">
+            <i data-lucide="x" class="w-3.5 h-3.5"></i> 清除
+          </button>
+        </div>
+
+        <label id="drop-b" for="file-b" class="drop-zone cursor-pointer rounded-xl border-2 border-dashed border-slate-700 hover:border-emerald-500/70 bg-slate-900/60 p-5 text-center flex flex-col items-center justify-center gap-2 min-h-[132px]">
+          <input id="file-b" type="file" accept="video/*,.mp4,.mkv,.mov,.m4v,.webm" class="hidden" />
+          <div class="w-10 h-10 rounded-full bg-slate-800 flex items-center justify-center text-emerald-400">
+            <i data-lucide="film" class="w-5 h-5"></i>
+          </div>
+          <div id="info-b-empty">
+            <p class="text-sm font-medium text-slate-200">點擊或拖曳影片 B 到這裡</p>
+            <p class="text-xs text-slate-500 mt-0.5">例如：lffv_E_381_r720P.mp4</p>
+          </div>
+          <div id="info-b-filled" class="hidden w-full text-left space-y-1.5">
+            <p id="name-b" class="text-sm font-semibold text-emerald-300 truncate"></p>
+            <div class="flex flex-wrap items-center gap-2 text-xs text-slate-400">
+              <span id="size-b" class="px-2 py-0.5 rounded bg-slate-800"></span>
+              <span id="probe-badge-b" class="px-2 py-0.5 rounded bg-slate-800 text-slate-300">等待偵測串流...</span>
+            </div>
+          </div>
+        </label>
+
+        <!-- Language & External Subtitle Settings for B -->
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label for="lang-b" class="block text-xs text-slate-400 mb-1">語言代碼 (ISO 639-2)</label>
+            <select id="lang-b" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-slate-100 focus:outline-none focus:border-emerald-500">
+              <option value="eng" selected>eng (English)</option>
+              <option value="chi">chi (中文)</option>
+              <option value="jpn">jpn (日本語)</option>
+              <option value="kor">kor (한국어)</option>
+              <option value="spa">spa (Español)</option>
+              <option value="fra">fra (Français)</option>
+              <option value="deu">deu (Deutsch)</option>
+              <option value="und">und (未指定)</option>
+            </select>
+          </div>
+          <div>
+            <label for="label-b" class="block text-xs text-slate-400 mb-1">播放器顯示名稱</label>
+            <input id="label-b" type="text" value="English" placeholder="例如：English" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-slate-100 focus:outline-none focus:border-emerald-500" />
+          </div>
+        </div>
+
+        <!-- Detected streams B -->
+        <div id="streams-b" class="hidden bg-slate-900/70 rounded-xl p-3 border border-slate-800 space-y-2 text-xs"></div>
+
+        <!-- Optional external subtitle B -->
+        <div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-800/80">
+          <span class="text-xs text-slate-400 truncate" id="ext-sub-b-status">若影片無內嵌字幕，可額外掛載 .srt/.vtt</span>
+          <label for="ext-sub-b" class="cursor-pointer shrink-0 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-700 transition-colors">
+            選擇字幕檔
+            <input id="ext-sub-b" type="file" accept=".srt,.vtt,.ass,.ssa" class="hidden" />
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <!-- Step 2: Merge Options -->
+    <section class="glass-card rounded-2xl p-4 sm:p-5 space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <h2 class="text-base font-semibold text-white flex items-center gap-2">
+          <i data-lucide="sliders-horizontal" class="w-4 h-4 text-sky-400"></i>
+          合併與輸出設定
+        </h2>
+        <span class="text-xs text-slate-400">採用無損封裝 (Stream Copy)，不重新編碼畫質，保留原始解析度</span>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <!-- Video Source -->
+        <div class="bg-slate-900/70 rounded-xl p-3 border border-slate-800 space-y-2">
+          <span class="text-xs font-medium text-slate-300 flex items-center gap-1.5">
+            <i data-lucide="video" class="w-3.5 h-3.5 text-sky-400"></i> 影像畫面來源
+          </span>
+          <select id="video-source" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-sky-500">
+            <option value="A">使用 影片 A 畫面</option>
+            <option value="B">使用 影片 B 畫面</option>
+          </select>
+        </div>
+
+        <!-- Audio Tracks -->
+        <div class="bg-slate-900/70 rounded-xl p-3 border border-slate-800 space-y-2">
+          <span class="text-xs font-medium text-slate-300 flex items-center gap-1.5">
+            <i data-lucide="volume-2" class="w-3.5 h-3.5 text-emerald-400"></i> 包含音軌 (可多選)
+          </span>
+          <div class="space-y-1.5 text-xs">
+            <label class="flex items-center gap-2 cursor-pointer text-slate-200">
+              <input id="inc-audio-a" type="checkbox" checked class="rounded border-slate-600 bg-slate-950 text-sky-500 focus:ring-0" />
+              <span>包含 影片 A 音軌</span>
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer text-slate-200">
+              <input id="inc-audio-b" type="checkbox" checked class="rounded border-slate-600 bg-slate-950 text-emerald-500 focus:ring-0" />
+              <span>包含 影片 B 音軌</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Subtitle Tracks -->
+        <div class="bg-slate-900/70 rounded-xl p-3 border border-slate-800 space-y-2">
+          <span class="text-xs font-medium text-slate-300 flex items-center gap-1.5">
+            <i data-lucide="subtitles" class="w-3.5 h-3.5 text-amber-400"></i> 包含字幕 (可多選)
+          </span>
+          <div class="space-y-1.5 text-xs">
+            <label class="flex items-center gap-2 cursor-pointer text-slate-200">
+              <input id="inc-sub-a" type="checkbox" checked class="rounded border-slate-600 bg-slate-950 text-sky-500 focus:ring-0" />
+              <span>包含 影片 A / 外掛字幕</span>
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer text-slate-200">
+              <input id="inc-sub-b" type="checkbox" checked class="rounded border-slate-600 bg-slate-950 text-emerald-500 focus:ring-0" />
+              <span>包含 影片 B / 外掛字幕</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Output Format -->
+        <div class="bg-slate-900/70 rounded-xl p-3 border border-slate-800 space-y-2">
+          <span class="text-xs font-medium text-slate-300 flex items-center gap-1.5">
+            <i data-lucide="package" class="w-3.5 h-3.5 text-indigo-400"></i> 輸出容器格式
+          </span>
+          <select id="output-format" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-indigo-500">
+            <option value="mp4">MP4 (.mp4) — 跨平台 / QuickTime / Apple</option>
+            <option value="mkv">MKV (.mkv) — VLC / PotPlayer / IINA 推薦</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-2">
+        <div class="flex items-center gap-2">
+          <button id="probe-btn" type="button" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs sm:text-sm font-medium border border-slate-700 transition-colors flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed">
+            <i data-lucide="search" class="w-4 h-4"></i>
+            <span>偵測影片串流資訊</span>
+          </button>
+          <button id="copy-cli-btn" type="button" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs sm:text-sm font-medium border border-slate-700 transition-colors flex items-center justify-center gap-2">
+            <i data-lucide="terminal" class="w-4 h-4"></i>
+            <span>複製本機 FFmpeg 指令</span>
+          </button>
+        </div>
+
+        <button id="merge-btn" type="button" class="px-6 py-2.5 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white text-sm font-semibold shadow-lg shadow-sky-500/25 transition-all flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed">
+          <i data-lucide="merge" class="w-4 h-4"></i>
+          <span>開始合併並產生下載</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Progress & Result Panel -->
+    <section id="progress-panel" class="hidden glass-card rounded-2xl p-4 sm:p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <div id="progress-spinner" class="w-4 h-4 border-2 border-sky-400 border-t-transparent rounded-full animate-spin"></div>
+          <span id="progress-title" class="text-sm font-semibold text-white">正在處理影片...</span>
+        </div>
+        <span id="progress-pct" class="text-xs font-mono text-sky-300">0%</span>
+      </div>
+
+      <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
+        <div id="progress-bar" class="h-full bg-gradient-to-r from-sky-500 to-indigo-500 transition-all duration-300" style="width: 0%"></div>
+      </div>
+
+      <!-- Download Result -->
+      <div id="result-box" class="hidden rounded-xl bg-emerald-500/10 border border-emerald-500/30 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div class="space-y-1">
+          <p class="text-sm font-semibold text-emerald-300 flex items-center gap-2">
+            <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+            雙語影片合併完成！
+          </p>
+          <p id="result-meta" class="text-xs text-slate-300"></p>
+        </div>
+        <a id="download-link" href="#" download="merged_bilingual.mp4" class="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm transition-colors flex items-center justify-center gap-2 shrink-0">
+          <i data-lucide="download" class="w-4 h-4"></i>
+          <span>下載合併影片</span>
+        </a>
+      </div>
+
+      <!-- Preview Player (optional) -->
+      <div id="preview-box" class="hidden space-y-2">
+        <p class="text-xs font-medium text-slate-400">快速預覽（註：部分瀏覽器內建播放器不支援切換 MP4/MKV 內嵌多字幕，建議下載後使用 VLC、PotPlayer、IINA 或 QuickTime 切換字幕與音軌）</p>
+        <video id="preview-video" controls class="w-full max-h-[360px] rounded-xl bg-black border border-slate-800"></video>
+      </div>
+
+      <!-- Collapsible Logs -->
+      <div>
+        <button id="toggle-log-btn" type="button" class="text-xs text-slate-400 hover:text-slate-200 flex items-center gap-1.5">
+          <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+          <span>檢視處理日誌 (FFmpeg Log)</span>
+        </button>
+        <pre id="log-output" class="hidden mt-2 p-3 rounded-xl bg-slate-950 border border-slate-800 text-[11px] font-mono text-slate-400 max-h-48 overflow-y-auto whitespace-pre-wrap break-all"></pre>
+      </div>
+    </section>
+
+    <!-- Local CLI Command Preview -->
+    <section id="cli-panel" class="hidden glass-card rounded-2xl p-4 sm:p-5 space-y-2.5">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-semibold text-slate-200 flex items-center gap-2">
+          <i data-lucide="terminal" class="w-4 h-4 text-sky-400"></i>
+          本機終端機指令（若檔案極大或想瞬間完成可使用）
+        </h3>
+        <button id="copy-cli-inline-btn" type="button" class="text-xs px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700">
+          複製指令
+        </button>
+      </div>
+      <pre id="cli-code" class="p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs font-mono text-emerald-300 overflow-x-auto whitespace-pre-wrap break-all"></pre>
+    </section>
+  </div>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      if (window.lucide) window.lucide.createIcons();
+
+      const state = {
+        fileA: null,
+        fileB: null,
+        extSubA: null,
+        extSubB: null,
+        streamsA: null,
+        streamsB: null,
+        ffmpeg: null,
+        ffmpegLoaded: false,
+        ffmpegFailed: false,
+        busy: false,
+        outputUrl: null,
+      };
+
+      const el = {
+        engineDot: document.getElementById('engine-dot'),
+        engineText: document.getElementById('engine-status-text'),
+        fileA: document.getElementById('file-a'),
+        fileB: document.getElementById('file-b'),
+        dropA: document.getElementById('drop-a'),
+        dropB: document.getElementById('drop-b'),
+        clearA: document.getElementById('clear-a-btn'),
+        clearB: document.getElementById('clear-b-btn'),
+        infoAEmpty: document.getElementById('info-a-empty'),
+        infoAFilled: document.getElementById('info-a-filled'),
+        infoBEmpty: document.getElementById('info-b-empty'),
+        infoBFilled: document.getElementById('info-b-filled'),
+        nameA: document.getElementById('name-a'),
+        sizeA: document.getElementById('size-a'),
+        probeBadgeA: document.getElementById('probe-badge-a'),
+        nameB: document.getElementById('name-b'),
+        sizeB: document.getElementById('size-b'),
+        probeBadgeB: document.getElementById('probe-badge-b'),
+        langA: document.getElementById('lang-a'),
+        labelA: document.getElementById('label-a'),
+        langB: document.getElementById('lang-b'),
+        labelB: document.getElementById('label-b'),
+        streamsA: document.getElementById('streams-a'),
+        streamsB: document.getElementById('streams-b'),
+        extSubA: document.getElementById('ext-sub-a'),
+        extSubB: document.getElementById('ext-sub-b'),
+        extSubAStatus: document.getElementById('ext-sub-a-status'),
+        extSubBStatus: document.getElementById('ext-sub-b-status'),
+        videoSource: document.getElementById('video-source'),
+        incAudioA: document.getElementById('inc-audio-a'),
+        incAudioB: document.getElementById('inc-audio-b'),
+        incSubA: document.getElementById('inc-sub-a'),
+        incSubB: document.getElementById('inc-sub-b'),
+        outputFormat: document.getElementById('output-format'),
+        probeBtn: document.getElementById('probe-btn'),
+        copyCliBtn: document.getElementById('copy-cli-btn'),
+        mergeBtn: document.getElementById('merge-btn'),
+        progressPanel: document.getElementById('progress-panel'),
+        progressSpinner: document.getElementById('progress-spinner'),
+        progressTitle: document.getElementById('progress-title'),
+        progressPct: document.getElementById('progress-pct'),
+        progressBar: document.getElementById('progress-bar'),
+        resultBox: document.getElementById('result-box'),
+        resultMeta: document.getElementById('result-meta'),
+        downloadLink: document.getElementById('download-link'),
+        previewBox: document.getElementById('preview-box'),
+        previewVideo: document.getElementById('preview-video'),
+        toggleLogBtn: document.getElementById('toggle-log-btn'),
+        logOutput: document.getElementById('log-output'),
+        cliPanel: document.getElementById('cli-panel'),
+        cliCode: document.getElementById('cli-code'),
+        copyCliInlineBtn: document.getElementById('copy-cli-inline-btn'),
+      };
+
+      function showToast(msg, type = 'info') {
+        const container = document.getElementById('toast-container');
+        const colors = {
+          info: 'bg-slate-800 border-slate-700 text-slate-100',
+          success: 'bg-emerald-950/90 border-emerald-600/50 text-emerald-200',
+          error: 'bg-rose-950/90 border-rose-600/50 text-rose-200',
+          warn: 'bg-amber-950/90 border-amber-600/50 text-amber-200',
+        };
+        const toast = document.createElement('div');
+        toast.className = `pointer-events-auto px-4 py-2.5 rounded-xl border text-xs sm:text-sm shadow-xl transition-all duration-300 ${colors[type] || colors.info}`;
+        toast.textContent = msg;
+        container.appendChild(toast);
+        setTimeout(() => {
+          toast.style.opacity = '0';
+          setTimeout(() => toast.remove(), 300);
+        }, 3800);
+      }
+
+      function formatBytes(bytes) {
+        if (!bytes) return '0 B';
+        const k = 1024;
+        const sizes = ['B', 'KB', 'MB', 'GB'];
+        const i = Math.floor(Math.log(bytes) / Math.log(k));
+        return `${(bytes / Math.pow(k, i)).toFixed(1)} ${sizes[i]}`;
+      }
+
+      function appendLog(line) {
+        el.logOutput.textContent += line + '\n';
+        el.logOutput.scrollTop = el.logOutput.scrollHeight;
+      }
+
+      function guessLangFromFilename(name) {
+        const upper = name.toUpperCase();
+        if (/(_CH_|_CHS_|_CHT_|_ZH_|中文|繁體|簡體)/.test(upper)) return { code: 'chi', label: '繁體中文' };
+        if (/(_E_|_EN_|_ENG_|ENGLISH)/.test(upper)) return { code: 'eng', label: 'English' };
+        if (/(_J_|_JP_|_JPN_|日本語)/.test(upper)) return { code: 'jpn', label: '日本語' };
+        if (/(_KO_|_KR_|_KOR_|한국어)/.test(upper)) return { code: 'kor', label: '한국어' };
+        return null;
+      }
+
+      function updateButtons() {
+        const hasBoth = Boolean(state.fileA && state.fileB);
+        el.probeBtn.disabled = state.busy || (!state.fileA && !state.fileB);
+        el.mergeBtn.disabled = state.busy || !hasBoth;
+        updateCliPreview();
+      }
+
+      function setFile(slot, file) {
+        if (!file) return;
+        const isA = slot === 'A';
+        if (isA) {
+          state.fileA = file;
+          state.streamsA = null;
+          el.infoAEmpty.classList.add('hidden');
+          el.infoAFilled.classList.remove('hidden');
+          el.clearA.classList.remove('hidden');
+          el.nameA.textContent = file.name;
+          el.sizeA.textContent = formatBytes(file.size);
+          el.probeBadgeA.textContent = '已載入檔案';
+          el.streamsA.classList.add('hidden');
+          const guessed = guessLangFromFilename(file.name);
+          if (guessed) {
+            el.langA.value = guessed.code;
+            el.labelA.value = guessed.label;
+          }
+        } else {
+          state.fileB = file;
+          state.streamsB = null;
+          el.infoBEmpty.classList.add('hidden');
+          el.infoBFilled.classList.remove('hidden');
+          el.clearB.classList.remove('hidden');
+          el.nameB.textContent = file.name;
+          el.sizeB.textContent = formatBytes(file.size);
+          el.probeBadgeB.textContent = '已載入檔案';
+          el.streamsB.classList.add('hidden');
+          const guessed = guessLangFromFilename(file.name);
+          if (guessed) {
+            el.langB.value = guessed.code;
+            el.labelB.value = guessed.label;
+          }
+        }
+        updateButtons();
+      }
+
+      function clearFile(slot) {
+        const isA = slot === 'A';
+        if (isA) {
+          state.fileA = null;
+          state.streamsA = null;
+          el.fileA.value = '';
+          el.infoAEmpty.classList.remove('hidden');
+          el.infoAFilled.classList.add('hidden');
+          el.clearA.classList.add('hidden');
+          el.streamsA.classList.add('hidden');
+        } else {
+          state.fileB = null;
+          state.streamsB = null;
+          el.fileB.value = '';
+          el.infoBEmpty.classList.remove('hidden');
+          el.infoBFilled.classList.add('hidden');
+          el.clearB.classList.add('hidden');
+          el.streamsB.classList.add('hidden');
+        }
+        updateButtons();
+      }
+
+      function setupDropZone(zone, input, slot) {
+        ['dragenter', 'dragover'].forEach(evt => {
+          zone.addEventListener(evt, e => {
+            e.preventDefault();
+            e.stopPropagation();
+            zone.classList.add('drag-over');
+          });
+        });
+        ['dragleave', 'drop'].forEach(evt => {
+          zone.addEventListener(evt, e => {
+            e.preventDefault();
+            e.stopPropagation();
+            zone.classList.remove('drag-over');
+          });
+        });
+        zone.addEventListener('drop', e => {
+          const f = e.dataTransfer?.files?.[0];
+          if (f) setFile(slot, f);
+        });
+        input.addEventListener('change', e => {
+          const f = e.target.files?.[0];
+          if (f) setFile(slot, f);
+        });
+      }
+
+      setupDropZone(el.dropA, el.fileA, 'A');
+      setupDropZone(el.dropB, el.fileB, 'B');
+      el.clearA.addEventListener('click', () => clearFile('A'));
+      el.clearB.addEventListener('click', () => clearFile('B'));
+
+      el.extSubA.addEventListener('change', e => {
+        const f = e.target.files?.[0];
+        if (f) {
+          state.extSubA = f;
+          el.extSubAStatus.textContent = `已外掛字幕：${f.name}`;
+          el.extSubAStatus.classList.add('text-sky-300');
+          updateButtons();
+        }
+      });
+      el.extSubB.addEventListener('change', e => {
+        const f = e.target.files?.[0];
+        if (f) {
+          state.extSubB = f;
+          el.extSubBStatus.textContent = `已外掛字幕：${f.name}`;
+          el.extSubBStatus.classList.add('text-emerald-300');
+          updateButtons();
+        }
+      });
+
+      [el.langA, el.labelA, el.langB, el.labelB, el.videoSource, el.incAudioA, el.incAudioB, el.incSubA, el.incSubB, el.outputFormat].forEach(node => {
+        node.addEventListener('change', updateCliPreview);
+        node.addEventListener('input', updateCliPreview);
+      });
+
+      const CDN_HOSTS = [
+        'https://cdn.jsdelivr.net/npm/',
+        'https://fastly.jsdelivr.net/npm/',
+        'https://unpkg.com/',
+      ];
+
+      // 依序嘗試多個 CDN，並在日誌標明是哪個檔案、哪個網址失敗
+      async function fetchFromCDN(pkgPath, label) {
+        let lastErr = null;
+        for (const host of CDN_HOSTS) {
+          const url = host + pkgPath;
+          try {
+            appendLog(`[LOAD] ${label} ← ${url}`);
+            const res = await fetch(url);
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            return res;
+          } catch (e) {
+            lastErr = e;
+            appendLog(`[WARN] ${label} 載入失敗 (${host})：${e.message}`);
+          }
+        }
+        throw new Error(`無法下載 ${label}：${lastErr ? lastErr.message : 'unknown'}。若用 Safari 開啟本機檔案，請改用 http://localhost 開啟本頁。`);
+      }
+
+      async function blobURLFromCDN(pkgPath, mime, label) {
+        const res = await fetchFromCDN(pkgPath, label);
+        const blob = await res.blob();
+        return URL.createObjectURL(new Blob([blob], { type: mime }));
+      }
+
+      async function loadPatchedFFmpegScript(ffmpegBase) {
+        if (window.FFmpegWASM) return;
+        const res = await fetchFromCDN('@ffmpeg/ffmpeg@0.12.15/dist/umd/ffmpeg.js', 'FFmpeg 主程式');
+        const rawJs = await res.text();
+        // Patch UMD worker instantiation from module worker to classic worker so importScripts() works in Blob Worker
+        const patchedJs = rawJs.replaceAll('{type:"module"}', '{}').replaceAll("{type:'module'}", '{}');
+        const blobUrl = URL.createObjectURL(new Blob([patchedJs], { type: 'text/javascript' }));
+        await new Promise((resolve, reject) => {
+          const sc = document.createElement('script');
+          sc.src = blobUrl;
+          sc.onload = () => { URL.revokeObjectURL(blobUrl); resolve(); };
+          sc.onerror = () => { URL.revokeObjectURL(blobUrl); reject(new Error('載入 FFmpeg 腳本失敗')); };
+          document.head.appendChild(sc);
+        });
+      }
+
+      async function ensureFFmpeg() {
+        if (state.ffmpegLoaded && state.ffmpeg) return state.ffmpeg;
+        if (!window.FFmpegUtil) {
+          throw new Error('FFmpegUtil 函式庫尚未從 CDN 載入完成，請確認網路連線。');
+        }
+        el.engineDot.className = 'w-2 h-2 rounded-full bg-sky-400 animate-pulse';
+        el.engineText.textContent = '正在載入 FFmpeg 核心 (~31MB)...';
+
+        const ffmpegBase = 'https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.15/dist/umd';
+        const coreBase = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd';
+
+        await loadPatchedFFmpegScript(ffmpegBase);
+        const { FFmpeg } = window.FFmpegWASM;
+
+        const ffmpeg = new FFmpeg();
+        const [classWorkerURL, coreURL, wasmURL] = await Promise.all([
+          blobURLFromCDN('@ffmpeg/ffmpeg@0.12.15/dist/umd/814.ffmpeg.js', 'text/javascript', 'FFmpeg Worker'),
+          blobURLFromCDN('@ffmpeg/core@0.12.10/dist/umd/ffmpeg-core.js', 'text/javascript', 'FFmpeg Core JS'),
+          blobURLFromCDN('@ffmpeg/core@0.12.10/dist/umd/ffmpeg-core.wasm', 'application/wasm', 'FFmpeg Core WASM (~31MB)'),
+        ]);
+
+        await ffmpeg.load({
+          classWorkerURL,
+          coreURL,
+          wasmURL,
+        });
+
+        state.ffmpeg = ffmpeg;
+        state.ffmpegLoaded = true;
+        el.engineDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+        el.engineText.textContent = 'FFmpeg 引擎就緒 (本地運算)';
+        return ffmpeg;
+      }
+
+      async function mountInput(ffmpeg, dir, file) {
+        try { await ffmpeg.unmount(dir); } catch (_) {}
+        try { await ffmpeg.createDir(dir); } catch (_) {}
+        try {
+          await ffmpeg.mount('WORKERFS', { files: [file] }, dir);
+          return `${dir}/${file.name}`;
+        } catch (err) {
+          appendLog(`[WARN] WORKERFS 掛載失敗 (${err.message})，改用記憶體寫入模式...`);
+          const { fetchFile } = window.FFmpegUtil;
+          const memPath = `${dir}_mem_${file.name}`;
+          await ffmpeg.writeFile(memPath, await fetchFile(file));
+          return memPath;
+        }
+      }
+
+      function parseStreamsFromLog(lines) {
+        const streams = { video: [], audio: [], subtitle: [] };
+        const regex = /Stream #0:(\d+)(?:\[[^\]]*\])?(?:\(([^)]+)\))?:\s*(Video|Audio|Subtitle):\s*([^,\r\n]+)/gi;
+        const joined = lines.join('\n');
+        let m;
+        while ((m = regex.exec(joined)) !== null) {
+          const item = {
+            index: Number(m[1]),
+            lang: m[2] || 'und',
+            type: m[3].toLowerCase(),
+            codec: m[4].trim(),
+          };
+          if (item.type === 'video') streams.video.push(item);
+          else if (item.type === 'audio') streams.audio.push(item);
+          else if (item.type === 'subtitle') streams.subtitle.push(item);
+        }
+        return streams;
+      }
+
+      function renderStreamsInfo(slot, streams) {
+        const box = slot === 'A' ? el.streamsA : el.streamsB;
+        const badge = slot === 'A' ? el.probeBadgeA : el.probeBadgeB;
+        badge.textContent = `影像 ${streams.video.length} · 音軌 ${streams.audio.length} · 字幕 ${streams.subtitle.length}`;
+
+        const rows = [];
+        streams.video.forEach(s => rows.push(`<div class="flex items-center justify-between text-slate-300"><span><strong class="text-sky-400">影像 #${s.index}</strong> (${s.codec})</span><span class="text-slate-500">${s.lang}</span></div>`));
+        streams.audio.forEach(s => rows.push(`<div class="flex items-center justify-between text-slate-300"><span><strong class="text-emerald-400">音軌 #${s.index}</strong> (${s.codec})</span><span class="text-slate-400">${s.lang}</span></div>`));
+        streams.subtitle.forEach(s => rows.push(`<div class="flex items-center justify-between text-slate-300"><span><strong class="text-amber-400">字幕 #${s.index}</strong> (${s.codec})</span><span class="text-slate-400">${s.lang}</span></div>`));
+
+        if (streams.subtitle.length === 0) {
+          rows.push(`<div class="text-amber-400/90 text-[11px] pt-1">⚠ 未偵測到內嵌軟字幕軌，若需字幕請使用下方「選擇字幕檔」掛載 .srt / .vtt</div>`);
+        }
+
+        box.innerHTML = rows.join('');
+        box.classList.remove('hidden');
+      }
+
+      async function probeFile(ffmpeg, slot, file) {
+        const dir = slot === 'A' ? '/inProbeA' : '/inProbeB';
+        const path = await mountInput(ffmpeg, dir, file);
+        const logs = [];
+        const onLog = ({ message }) => logs.push(message);
+        ffmpeg.on('log', onLog);
+        try {
+          await ffmpeg.exec(['-i', path]);
+        } catch (_) {
+          // ffmpeg -i without output exits with code 1, which is expected
+        } finally {
+          ffmpeg.off('log', onLog);
+          try { await ffmpeg.unmount(dir); } catch (_) {}
+        }
+        const parsed = parseStreamsFromLog(logs);
+        const total = parsed.video.length + parsed.audio.length + parsed.subtitle.length;
+        if (total === 0) {
+          // 解析不到任何串流：不要當成「沒有音軌/字幕」，改用樂觀對應（null）
+          appendLog('[WARN] 無法解析串流資訊，將直接嘗試對應第一條音軌/字幕軌。');
+          if (slot === 'A') state.streamsA = null;
+          else state.streamsB = null;
+          (slot === 'A' ? el.probeBadgeA : el.probeBadgeB).textContent = '無法解析串流（將直接嘗試）';
+          return null;
+        }
+        if (slot === 'A') state.streamsA = parsed;
+        else state.streamsB = parsed;
+        renderStreamsInfo(slot, parsed);
+        return parsed;
+      }
+
+      el.probeBtn.addEventListener('click', async () => {
+        if (state.busy) return;
+        state.busy = true;
+        updateButtons();
+        el.progressPanel.classList.remove('hidden');
+        el.progressSpinner.classList.remove('hidden');
+        el.progressTitle.textContent = '正在偵測影片串流資訊...';
+        el.progressPct.textContent = '';
+        el.progressBar.style.width = '35%';
+        el.logOutput.textContent = '';
+
+        try {
+          const ffmpeg = await ensureFFmpeg();
+          if (state.fileA) await probeFile(ffmpeg, 'A', state.fileA);
+          if (state.fileB) await probeFile(ffmpeg, 'B', state.fileB);
+          el.progressBar.style.width = '100%';
+          el.progressSpinner.classList.add('hidden');
+          el.progressTitle.textContent = '串流偵測完成';
+          showToast('已偵測影片串流資訊', 'success');
+        } catch (err) {
+          el.progressSpinner.classList.add('hidden');
+          el.progressTitle.textContent = '偵測失敗';
+          el.engineDot.className = 'w-2 h-2 rounded-full bg-rose-400';
+          el.engineText.textContent = 'FFmpeg 載入失敗';
+          appendLog(`[ERROR] ${err.message}`);
+          showToast(`偵測失敗：${err.message}`, 'error');
+        } finally {
+          state.busy = false;
+          updateButtons();
+        }
+      });
+
+      function buildFFmpegArgs(pathA, pathB, extSubAPath, extSubBPath, outFileName, probeA, probeB) {
+        const fmt = el.outputFormat.value;
+        const langA = el.langA.value || 'chi';
+        const labelA = (el.labelA.value || langA).trim();
+        const langB = el.langB.value || 'eng';
+        const labelB = (el.labelB.value || langB).trim();
+
+        const args = ['-i', pathA, '-i', pathB];
+        let nextInputIdx = 2;
+        let extAIdx = null;
+        let extBIdx = null;
+
+        if (extSubAPath) {
+          args.push('-i', extSubAPath);
+          extAIdx = nextInputIdx++;
+        }
+        if (extSubBPath) {
+          args.push('-i', extSubBPath);
+          extBIdx = nextInputIdx++;
+        }
+
+        // Video map
+        const vSrc = el.videoSource.value === 'B' ? 1 : 0;
+        args.push('-map', `${vSrc}:v:0`);
+
+        // Audio maps
+        let audioOutIdx = 0;
+        const audioMeta = [];
+        if (el.incAudioA.checked && (!probeA || probeA.audio.length > 0)) {
+          args.push('-map', '0:a:0');
+          audioMeta.push(`-metadata:s:a:${audioOutIdx}`, `language=${langA}`);
+          audioMeta.push(`-metadata:s:a:${audioOutIdx}`, `title=${labelA}`);
+          audioMeta.push(`-metadata:s:a:${audioOutIdx}`, `handler_name=${labelA}`);
+          audioOutIdx++;
+        }
+        if (el.incAudioB.checked && (!probeB || probeB.audio.length > 0)) {
+          args.push('-map', '1:a:0');
+          audioMeta.push(`-metadata:s:a:${audioOutIdx}`, `language=${langB}`);
+          audioMeta.push(`-metadata:s:a:${audioOutIdx}`, `title=${labelB}`);
+          audioMeta.push(`-metadata:s:a:${audioOutIdx}`, `handler_name=${labelB}`);
+          audioOutIdx++;
+        }
+
+        // Subtitle maps
+        let subOutIdx = 0;
+        const subMeta = [];
+        if (el.incSubA.checked) {
+          if (extAIdx !== null) {
+            args.push('-map', `${extAIdx}:s:0`);
+            subMeta.push(`-metadata:s:s:${subOutIdx}`, `language=${langA}`, `-metadata:s:s:${subOutIdx}`, `title=${labelA}`, `-metadata:s:s:${subOutIdx}`, `handler_name=${labelA}`);
+            subOutIdx++;
+          } else if (!probeA || probeA.subtitle.length > 0) {
+            args.push('-map', '0:s:0');
+            subMeta.push(`-metadata:s:s:${subOutIdx}`, `language=${langA}`, `-metadata:s:s:${subOutIdx}`, `title=${labelA}`, `-metadata:s:s:${subOutIdx}`, `handler_name=${labelA}`);
+            subOutIdx++;
+          }
+        }
+        if (el.incSubB.checked) {
+          if (extBIdx !== null) {
+            args.push('-map', `${extBIdx}:s:0`);
+            subMeta.push(`-metadata:s:s:${subOutIdx}`, `language=${langB}`, `-metadata:s:s:${subOutIdx}`, `title=${labelB}`, `-metadata:s:s:${subOutIdx}`, `handler_name=${labelB}`);
+            subOutIdx++;
+          } else if (!probeB || probeB.subtitle.length > 0) {
+            args.push('-map', '1:s:0');
+            subMeta.push(`-metadata:s:s:${subOutIdx}`, `language=${langB}`, `-metadata:s:s:${subOutIdx}`, `title=${labelB}`, `-metadata:s:s:${subOutIdx}`, `handler_name=${labelB}`);
+            subOutIdx++;
+          }
+        }
+
+        args.push('-c:v', 'copy');
+        if (audioOutIdx > 0) args.push('-c:a', 'copy');
+        if (subOutIdx > 0) {
+          args.push('-c:s', fmt === 'mp4' ? 'mov_text' : 'srt');
+        }
+        args.push(...audioMeta, ...subMeta);
+
+        const totalInputSize = (state.fileA ? state.fileA.size : 0) + (state.fileB ? state.fileB.size : 0);
+        if (fmt === 'mp4' && totalInputSize < 400 * 1024 * 1024) {
+          // +faststart 會在記憶體中重寫整個檔案，大檔容易爆記憶體，所以只在小檔使用
+          args.push('-movflags', '+faststart');
+        }
+        args.push('-y', outFileName);
+        return { args, audioOutIdx, subOutIdx };
+      }
+
+      function updateCliPreview() {
+        const nameA = state.fileA ? state.fileA.name : 'video_A.mp4';
+        const nameB = state.fileB ? state.fileB.name : 'video_B.mp4';
+        const extA = state.extSubA ? state.extSubA.name : null;
+        const extB = state.extSubB ? state.extSubB.name : null;
+        const fmt = el.outputFormat.value;
+        const outName = `merged_bilingual.${fmt}`;
+        const { args } = buildFFmpegArgs(nameA, nameB, extA, extB, outName, state.streamsA, state.streamsB);
+        const quoted = args.map(a => (/[\s()（）]/.test(a) ? `"${a}"` : a)).join(' ');
+        el.cliCode.textContent = `ffmpeg ${quoted}`;
+      }
+
+      function copyCliToClipboard() {
+        updateCliPreview();
+        el.cliPanel.classList.remove('hidden');
+        const text = el.cliCode.textContent;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(() => {
+            showToast('已複製 FFmpeg 指令到剪貼簿', 'success');
+          }).catch(() => fallbackCopy(text));
+        } else {
+          fallbackCopy(text);
+        }
+      }
+
+      function fallbackCopy(text) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          showToast('已複製 FFmpeg 指令到剪貼簿', 'success');
+        } catch (_) {
+          showToast('請手動選取下方指令複製', 'warn');
+        }
+        ta.remove();
+      }
+
+      el.copyCliBtn.addEventListener('click', copyCliToClipboard);
+      el.copyCliInlineBtn.addEventListener('click', copyCliToClipboard);
+
+      el.toggleLogBtn.addEventListener('click', () => {
+        el.logOutput.classList.toggle('hidden');
+      });
+
+      el.mergeBtn.addEventListener('click', async () => {
+        if (!state.fileA || !state.fileB || state.busy) return;
+        state.busy = true;
+        updateButtons();
+
+        el.progressPanel.classList.remove('hidden');
+        el.progressSpinner.classList.remove('hidden');
+        el.resultBox.classList.add('hidden');
+        el.previewBox.classList.add('hidden');
+        el.progressTitle.textContent = '正在載入引擎並分析檔案...';
+        el.progressPct.textContent = '5%';
+        el.progressBar.style.width = '5%';
+        el.logOutput.textContent = '';
+
+        if (state.outputUrl) {
+          URL.revokeObjectURL(state.outputUrl);
+          state.outputUrl = null;
+        }
+
+        let ffmpeg;
+        let onProgress = null;
+        let onLog = null;
+        let ffmpegCrashed = false;
+        try {
+          ffmpeg = await ensureFFmpeg();
+          const { fetchFile } = window.FFmpegUtil;
+
+          // Probe if not yet probed
+          if (!state.streamsA) {
+            el.progressTitle.textContent = '正在偵測影片 A 串流...';
+            await probeFile(ffmpeg, 'A', state.fileA);
+          }
+          if (!state.streamsB) {
+            el.progressTitle.textContent = '正在偵測影片 B 串流...';
+            await probeFile(ffmpeg, 'B', state.fileB);
+          }
+
+          el.progressTitle.textContent = '正在掛載影片與字幕檔案...';
+          el.progressPct.textContent = '15%';
+          el.progressBar.style.width = '15%';
+
+          const pathA = await mountInput(ffmpeg, '/inA', state.fileA);
+          const pathB = await mountInput(ffmpeg, '/inB', state.fileB);
+
+          let extSubAPath = null;
+          let extSubBPath = null;
+          if (state.extSubA) {
+            extSubAPath = `/extA_${state.extSubA.name}`;
+            await ffmpeg.writeFile(extSubAPath, await fetchFile(state.extSubA));
+          }
+          if (state.extSubB) {
+            extSubBPath = `/extB_${state.extSubB.name}`;
+            await ffmpeg.writeFile(extSubBPath, await fetchFile(state.extSubB));
+          }
+
+          const fmt = el.outputFormat.value;
+          const outFileName = `merged_bilingual.${fmt}`;
+          const { args, audioOutIdx, subOutIdx } = buildFFmpegArgs(
+            pathA,
+            pathB,
+            extSubAPath,
+            extSubBPath,
+            outFileName,
+            state.streamsA,
+            state.streamsB
+          );
+
+          if (audioOutIdx === 0 && subOutIdx === 0) {
+            throw new Error('沒有任何可合併的音軌或字幕軌，請檢查勾選項目或確認影片內含字幕。');
+          }
+
+          appendLog(`[CMD] ffmpeg ${args.join(' ')}`);
+          el.progressTitle.textContent = '正在無損合併影片、音軌與雙語字幕...';
+
+          onProgress = ({ progress }) => {
+            const pct = Math.min(98, Math.max(18, Math.round(18 + (progress || 0) * 80)));
+            el.progressPct.textContent = `${pct}%`;
+            el.progressBar.style.width = `${pct}%`;
+          };
+          onLog = ({ message }) => appendLog(message);
+
+          ffmpeg.on('progress', onProgress);
+          ffmpeg.on('log', onLog);
+
+          ffmpegCrashed = true; // 執行期間若拋例外（多半是記憶體不足），引擎狀態已壞
+          const exitCode = await ffmpeg.exec(args);
+          ffmpegCrashed = false;
+
+          ffmpeg.off('progress', onProgress);
+          ffmpeg.off('log', onLog);
+          onProgress = null;
+          onLog = null;
+
+          if (exitCode !== 0) {
+            throw new Error(`FFmpeg 執行結束代碼為 ${exitCode}，請展開日誌查看詳細原因。`);
+          }
+
+          el.progressTitle.textContent = '正在產生下載檔案...';
+          el.progressPct.textContent = '99%';
+          el.progressBar.style.width = '99%';
+
+          const data = await ffmpeg.readFile(outFileName);
+          const mime = fmt === 'mp4' ? 'video/mp4' : 'video/x-matroska';
+          const blob = new Blob([data.buffer], { type: mime });
+          state.outputUrl = URL.createObjectURL(blob);
+
+          const baseName = state.fileA.name.replace(/\.[^.]+$/, '');
+          const downloadName = `${baseName}_bilingual.${fmt}`;
+          el.downloadLink.href = state.outputUrl;
+          el.downloadLink.download = downloadName;
+          el.resultMeta.textContent = `檔案名稱：${downloadName}（${formatBytes(blob.size)}）｜包含 ${audioOutIdx} 條音軌、${subOutIdx} 條字幕軌`;
+
+          el.progressPct.textContent = '100%';
+          el.progressBar.style.width = '100%';
+          el.progressSpinner.classList.add('hidden');
+          el.progressTitle.textContent = '合併完成！';
+          el.resultBox.classList.remove('hidden');
+
+          if (fmt === 'mp4') {
+            el.previewVideo.src = state.outputUrl;
+            el.previewBox.classList.remove('hidden');
+          }
+
+          // Cleanup virtual files
+          try { await ffmpeg.deleteFile(outFileName); } catch (_) {}
+          try { await ffmpeg.unmount('/inA'); } catch (_) {}
+          try { await ffmpeg.unmount('/inB'); } catch (_) {}
+
+          showToast('雙語影片已合併完成，請點擊下載！', 'success');
+        } catch (err) {
+          if (ffmpeg) {
+            if (onProgress) { try { ffmpeg.off('progress', onProgress); } catch (_) {} }
+            if (onLog) { try { ffmpeg.off('log', onLog); } catch (_) {} }
+            try { await ffmpeg.unmount('/inA'); } catch (_) {}
+            try { await ffmpeg.unmount('/inB'); } catch (_) {}
+            // 引擎當掉（OOM / abort）後不重啟的話，之後每次都會失敗
+            const msg = String(err?.message || err);
+            if (ffmpegCrashed || /abort|memory|out of bounds|OOM|terminated/i.test(msg)) {
+              try { ffmpeg.terminate(); } catch (_) {}
+              state.ffmpeg = null;
+              state.ffmpegLoaded = false;
+              el.engineDot.className = 'w-2 h-2 rounded-full bg-amber-400';
+              el.engineText.textContent = 'FFmpeg 已重置（下次合併會重新載入）';
+              appendLog('[INFO] 引擎已重置。若是記憶體不足，請改用下方「本機終端機指令」。');
+            }
+          }
+          el.progressSpinner.classList.add('hidden');
+          el.progressTitle.textContent = '合併失敗';
+          el.logOutput.classList.remove('hidden');
+          appendLog(`[ERROR] ${err?.message || String(err)}`);
+          showToast(`合併失敗：${err?.message || String(err)}`, 'error');
+          el.cliPanel.classList.remove('hidden');
+        } finally {
+          state.busy = false;
+          updateButtons();
+        }
+      });
+
+      updateButtons();
+    });
+  </script>
+</body>
+</html>
