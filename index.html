@@ -193,12 +193,12 @@
       background: #ffffff;
     }
 
-    /* 預覽字幕固定於畫面下方，控制列顯示時高於進度條（92px），隱藏時平滑下移（24px） */
+    /* 預覽字幕固定於畫面下方，控制列顯示時高於進度條與懸停時間提示（120px），隱藏時平滑下移（24px） */
     #subtitle-overlay {
       position: absolute;
       left: 0;
       right: 0;
-      bottom: 92px;
+      bottom: 120px;
       display: flex;
       justify-content: center;
       padding: 0 1.5rem;
@@ -213,7 +213,7 @@
     }
     media-controller:fullscreen #subtitle-overlay,
     media-controller:-webkit-full-screen #subtitle-overlay {
-      bottom: 102px;
+      bottom: 132px;
     }
     media-controller:fullscreen[userinactive] #subtitle-overlay,
     media-controller:-webkit-full-screen[userinactive] #subtitle-overlay {
