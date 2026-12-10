@@ -6,6 +6,7 @@
   <title>JW.org 多語言影片即時預覽</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script type="module" src="https://cdn.jsdelivr.net/npm/media-chrome@4/+esm"></script>
   <style>
     :root {
       --bg-canvas: #f3f5f8;
@@ -79,7 +80,108 @@
     }
     #player-stage:fullscreen #subtitle-overlay,
     #player-stage:-webkit-full-screen #subtitle-overlay {
+      bottom: 84px;
+    }
+
+    /* Media Chrome 開源 Web Components 播放器樣式 */
+    media-controller {
+      display: block;
+      width: 100%;
+      height: 100%;
+      --media-primary-color: #ffffff;
+      --media-secondary-color: rgba(255, 255, 255, 0.85);
+      --media-control-background: transparent;
+      --media-control-hover-background: rgba(255, 255, 255, 0.16);
+      --media-range-bar-color: #ff0033;
+      --media-range-track-background: rgba(255, 255, 255, 0.28);
+      --media-range-thumb-background: #ff0033;
+      --media-font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang TC", "Noto Sans TC", sans-serif;
+    }
+    media-controller:fullscreen,
+    media-controller:-webkit-full-screen {
+      width: 100vw;
+      height: 100vh;
+      background: #000;
+    }
+    media-controller[userinactive] #subtitle-overlay {
+      bottom: 24px;
+    }
+    .mc-bottom-chrome {
+      width: 100%;
+      background: linear-gradient(to top, rgba(0, 0, 0, 0.88) 0%, rgba(0, 0, 0, 0.5) 65%, transparent 100%);
+      padding: 20px 10px 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    media-time-range {
+      width: 100%;
+      height: 18px;
+      --media-range-track-height: 4px;
+      --media-range-thumb-width: 13px;
+      --media-range-thumb-height: 13px;
+    }
+    media-control-bar {
+      width: 100%;
+      gap: 2px;
+      align-items: center;
+    }
+    media-control-bar > media-play-button,
+    media-control-bar > media-seek-backward-button,
+    media-control-bar > media-seek-forward-button,
+    media-control-bar > media-playback-rate-button,
+    media-control-bar > media-fullscreen-button {
+      height: 34px;
+      padding: 0 7px;
+      border-radius: 8px;
+    }
+    media-time-display {
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+      padding: 0 6px;
+    }
+    #subtitle-overlay {
       bottom: 72px;
+      transition: bottom 200ms ease;
+    }
+    media-controller:fullscreen #subtitle-overlay,
+    media-controller:-webkit-full-screen #subtitle-overlay {
+      bottom: 84px;
+    }
+
+    .yt-vol-slider {
+      appearance: none;
+      -webkit-appearance: none;
+      width: 60px;
+      height: 16px;
+      background: transparent;
+      cursor: pointer;
+    }
+    .yt-vol-slider::-webkit-slider-runnable-track {
+      height: 3px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.35);
+    }
+    .yt-vol-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 11px;
+      height: 11px;
+      margin-top: -4px;
+      border-radius: 50%;
+      background: #ffffff;
+    }
+    .yt-vol-slider::-moz-range-track {
+      height: 3px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.35);
+    }
+    .yt-vol-slider::-moz-range-thumb {
+      width: 11px;
+      height: 11px;
+      border: 0;
+      border-radius: 50%;
+      background: #ffffff;
     }
 
     /* 預覽字幕固定於畫面下方，使用半透明毛玻璃膠囊 */
@@ -516,24 +618,70 @@
                 <span>10s</span>
                 <i data-lucide="rotate-cw" class="w-3.5 h-3.5" aria-hidden="true"></i>
               </button>
-              <button id="fullscreen-btn" type="button" title="使用裝置播放器全螢幕播放" aria-label="使用裝置播放器全螢幕播放" class="apple-btn px-2.5 py-1 rounded-lg bg-slate-900/[0.04] hover:bg-slate-900/[0.08] text-slate-700 border border-slate-900/[0.08] inline-flex items-center gap-1.5 text-[11px] font-medium">
+              <button id="fullscreen-btn" type="button" title="全螢幕預覽（含置底字幕）" aria-label="全螢幕預覽（含字幕）" class="apple-btn px-2.5 py-1 rounded-lg bg-slate-900/[0.04] hover:bg-slate-900/[0.08] text-slate-700 border border-slate-900/[0.08] inline-flex items-center gap-1.5 text-[11px] font-medium">
                 <i data-lucide="maximize-2" class="w-3.5 h-3.5" aria-hidden="true"></i>
                 <span>全螢幕</span>
               </button>
             </div>
           </div>
 
-          <div id="player-stage" class="relative bg-black aspect-video flex items-center justify-center overflow-hidden">
-            <video id="main-video" controls controlsList="nodownload" preload="metadata" width="1280" height="720" aria-label="多語言影片主預覽播放器" class="w-full h-full object-contain"></video>
-            <video id="audio-sync-player" playsinline preload="metadata" aria-hidden="true" class="hidden"></video>
+          <div id="player-stage" class="relative bg-black aspect-video flex items-center justify-center overflow-hidden select-none">
+            <media-controller id="media-ctrl" autohide="2.5" class="w-full h-full">
+              <video id="main-video" slot="media" playsinline preload="metadata" width="1280" height="720" aria-label="多語言影片主預覽播放器" class="w-full h-full object-contain"></video>
+              <video id="audio-sync-player" playsinline preload="metadata" aria-hidden="true" class="hidden"></video>
 
-            <!-- Seek HUD Feedback -->
-            <div id="seek-hud" aria-hidden="true" class="pointer-events-none absolute top-1/2 left-1/2 z-30 px-4 py-2 rounded-full bg-slate-900/80 backdrop-blur-md text-white text-xs sm:text-sm font-semibold tabular-nums border border-white/15 shadow-lg"></div>
+              <media-loading-indicator slot="centered-chrome" noautohide></media-loading-indicator>
 
-            <!-- Bottom-Anchored Subtitle Pill -->
-            <div id="subtitle-overlay">
-              <span id="subtitle-text"></span>
-            </div>
+              <!-- Seek HUD Feedback -->
+              <div id="seek-hud" slot="centered-chrome" aria-hidden="true" class="pointer-events-none absolute top-1/2 left-1/2 z-30 px-4 py-2 rounded-full bg-slate-900/85 backdrop-blur-md text-white text-xs sm:text-sm font-semibold tabular-nums border border-white/15 shadow-lg"></div>
+
+              <!-- Bottom-Anchored Subtitle Pill -->
+              <div id="subtitle-overlay">
+                <span id="subtitle-text"></span>
+              </div>
+
+              <!-- Media Chrome Bottom Bar -->
+              <div id="yt-controls" class="mc-bottom-chrome hidden">
+                <media-time-range></media-time-range>
+                <media-control-bar>
+                  <media-play-button></media-play-button>
+                  <media-seek-backward-button seekoffset="10"></media-seek-backward-button>
+                  <media-seek-forward-button seekoffset="10"></media-seek-forward-button>
+
+                  <div class="flex items-center gap-1 px-1">
+                    <button id="yt-mute-btn" type="button" title="靜音 / 取消靜音（M）" aria-label="靜音切換" class="p-1.5 rounded-lg text-white hover:bg-white/15 transition-colors">
+                      <i data-lucide="volume-2" class="w-4 h-4" aria-hidden="true"></i>
+                    </button>
+                    <input type="range" id="yt-volume" class="yt-vol-slider hidden sm:block" min="0" max="1" step="0.05" value="1" aria-label="音量" />
+                  </div>
+
+                  <media-time-display showduration></media-time-display>
+                  <div class="flex-1"></div>
+
+                  <media-playback-rate-button rates="0.75 1 1.25 1.5 2"></media-playback-rate-button>
+
+                  <!-- CC Subtitle Menu -->
+                  <div class="relative">
+                    <button id="yt-cc-btn" type="button" aria-expanded="false" aria-controls="yt-cc-menu" title="字幕選單（C）" class="px-2 py-1.5 rounded-lg text-white hover:bg-white/15 transition-colors inline-flex items-center gap-1 text-xs font-medium">
+                      <i data-lucide="captions" class="w-4 h-4" aria-hidden="true"></i>
+                      <span id="yt-cc-badge" class="hidden sm:inline text-[11px]">字幕</span>
+                    </button>
+                    <div id="yt-cc-menu" class="hidden absolute right-0 bottom-full mb-2 w-48 rounded-xl bg-neutral-900/95 backdrop-blur-xl border border-white/15 shadow-2xl p-1.5 text-xs text-white z-40"></div>
+                  </div>
+
+                  <!-- Settings Menu (Audio / Video / Resolution) -->
+                  <div class="relative">
+                    <button id="yt-settings-btn" type="button" aria-expanded="false" aria-controls="yt-settings-menu" title="音源、畫面與畫質設定" class="px-2 py-1.5 rounded-lg text-white hover:bg-white/15 transition-colors inline-flex items-center gap-1 text-xs font-medium">
+                      <i data-lucide="settings" class="w-4 h-4" aria-hidden="true"></i>
+                      <span class="hidden sm:inline text-[11px]">音源/畫質</span>
+                    </button>
+                    <div id="yt-settings-menu" class="hidden absolute right-0 bottom-full mb-2 w-64 max-h-72 overflow-y-auto rounded-xl bg-neutral-900/95 backdrop-blur-xl border border-white/15 shadow-2xl p-2.5 text-xs text-white space-y-2.5 z-40"></div>
+                  </div>
+
+                  <media-fullscreen-button></media-fullscreen-button>
+                </media-control-bar>
+              </div>
+            </media-controller>
 
             <!-- Empty State -->
             <div id="player-empty" class="absolute inset-0 flex flex-col items-center justify-center text-center p-6 bg-gradient-to-b from-slate-50 to-slate-100">
@@ -603,7 +751,7 @@
           <span class="w-5 h-5 rounded-full bg-[#0066cc] text-white text-[11px] font-semibold flex items-center justify-center shrink-0 mt-0.5">3</span>
           <div>
             <p class="font-semibold text-slate-900">快進／快退 10 秒與全螢幕字幕</p>
-            <p class="text-xs text-slate-600 mt-0.5">點擊播放器右上方的 <strong>10s</strong> 按鈕（或按鍵盤 <kbd class="px-1.5 py-0.5 rounded bg-white border border-slate-300 text-[11px]">J</kbd> / <kbd class="px-1.5 py-0.5 rounded bg-white border border-slate-300 text-[11px]">L</kbd>）可快退或快進 10 秒；手機會使用裝置原生影片播放器全螢幕播放，字幕由原生字幕軌道顯示。</p>
+            <p class="text-xs text-slate-600 mt-0.5">點擊播放器右上方的 <strong>10s</strong> 按鈕（或按鍵盤 <kbd class="px-1.5 py-0.5 rounded bg-white border border-slate-300 text-[11px]">J</kbd> / <kbd class="px-1.5 py-0.5 rounded bg-white border border-slate-300 text-[11px]">L</kbd>）可快退或快進 10 秒；點擊「全螢幕」可連同置底字幕一起放大預覽。</p>
           </div>
         </li>
       </ol>
@@ -691,6 +839,15 @@
         seekHud: document.getElementById('seek-hud'),
         openTutorialBtn: document.getElementById('open-tutorial-btn'),
         tutorialDialog: document.getElementById('tutorial-dialog'),
+        mediaCtrl: document.getElementById('media-ctrl'),
+        ytControls: document.getElementById('yt-controls'),
+        ytMuteBtn: document.getElementById('yt-mute-btn'),
+        ytVolume: document.getElementById('yt-volume'),
+        ytCcBtn: document.getElementById('yt-cc-btn'),
+        ytCcBadge: document.getElementById('yt-cc-badge'),
+        ytCcMenu: document.getElementById('yt-cc-menu'),
+        ytSettingsBtn: document.getElementById('yt-settings-btn'),
+        ytSettingsMenu: document.getElementById('yt-settings-menu'),
         mainVideo: document.getElementById('main-video'),
         audioSync: document.getElementById('audio-sync-player'),
         subtitleText: document.getElementById('subtitle-text'),
@@ -999,11 +1156,13 @@
           el.syncIndicator.classList.add('hidden');
           el.seekBackBtn.disabled = true;
           el.seekFwdBtn.disabled = true;
+          el.ytControls.classList.add('hidden');
           el.playerMixLabel.textContent = '尚未載入影片，請貼上 JW.org 連結';
           return;
         }
 
         el.playerEmpty.classList.add('hidden');
+        el.ytControls.classList.remove('hidden');
         el.seekBackBtn.disabled = false;
         el.seekFwdBtn.disabled = false;
         const wasPlaying = !el.mainVideo.paused && !el.mainVideo.ended;
@@ -1026,6 +1185,8 @@
         const separateAudio = aTrack && aTrack.id !== vTrack.id;
         if (separateAudio) {
           el.mainVideo.muted = true;
+          el.audioSync.muted = typeof userMuted === 'boolean' ? userMuted : false;
+          el.audioSync.volume = typeof userVolume === 'number' ? userVolume : 1;
           el.syncIndicator.classList.remove('hidden');
           const aFile = pickAudioFile(aTrack);
           const aSrc = aFile ? aFile.url : '';
@@ -1043,7 +1204,8 @@
             if (!el.mainVideo.paused) el.audioSync.play().catch(() => {});
           }
         } else {
-          el.mainVideo.muted = false;
+          el.mainVideo.muted = typeof userMuted === 'boolean' ? userMuted : false;
+          el.mainVideo.volume = typeof userVolume === 'number' ? userVolume : 1;
           el.syncIndicator.classList.add('hidden');
           el.audioSync.pause();
           state.lastLoadedAudioSrc = '';
@@ -1124,6 +1286,7 @@
           { mixSub: 'none' }
         ));
 
+        if (typeof renderYtMenus === 'function') renderYtMenus();
         const activeV = state.tracks.find(t => t.id === state.videoTrackId);
         if (activeV) {
           if (!activeV.files.some(f => f.label === state.selectedResolution)) {
@@ -1220,7 +1383,170 @@
             state.audioTrackId = track.id;
             state.subTrackId = track.subtitleUrl ? String(track.id) : 'none';
           }
-          renderTrackList();
+          // Media Chrome + 雙軌自訂選單互動邏輯
+      function togglePlayPause() {
+        if (!el.mainVideo.src) return;
+        if (el.mainVideo.paused || el.mainVideo.ended) {
+          el.mainVideo.play().catch(() => {});
+        } else {
+          el.mainVideo.pause();
+        }
+      }
+
+      function renderYtMenus() {
+        if (!el.ytCcMenu || !el.ytSettingsMenu) return;
+        const sTrack = state.subTrackId === 'none' ? null : state.tracks.find(t => t.id === Number(state.subTrackId));
+        el.ytCcBadge.textContent = sTrack ? sTrack.label : '關閉';
+        el.ytCcBtn.classList.toggle('text-amber-300', Boolean(sTrack));
+
+        let ccHtml = '<div class="px-2 py-1 text-[11px] text-white/50 font-medium">選擇字幕</div>';
+        ccHtml += `<button type="button" data-yt-sub="none" class="w-full text-left px-2.5 py-1.5 rounded-lg flex items-center justify-between hover:bg-white/10 ${state.subTrackId === 'none' ? 'bg-white/15 font-semibold' : ''}"><span>關閉字幕</span>${state.subTrackId === 'none' ? '<span>✓</span>' : ''}</button>`;
+        state.tracks.forEach(t => {
+          if (!t.subtitleUrl) return;
+          const active = String(t.id) === String(state.subTrackId);
+          ccHtml += `<button type="button" data-yt-sub="${t.id}" class="w-full text-left px-2.5 py-1.5 rounded-lg flex items-center justify-between hover:bg-white/10 ${active ? 'bg-white/15 font-semibold text-amber-300' : ''}"><span>${escapeHtml(t.label)}</span>${active ? '<span>✓</span>' : ''}</button>`;
+        });
+        el.ytCcMenu.innerHTML = ccHtml;
+
+        let setHtml = '';
+        setHtml += '<div><div class="text-[11px] text-white/50 font-medium mb-1">聲音來源 (音源)</div><div class="flex flex-wrap gap-1">';
+        state.tracks.forEach(t => {
+          const active = t.id === state.audioTrackId;
+          setHtml += `<button type="button" data-yt-audio="${t.id}" class="px-2 py-1 rounded-md text-[11px] border ${active ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200 font-semibold' : 'bg-white/5 border-white/10 text-white/80 hover:bg-white/15'}">${escapeHtml(t.label)}</button>`;
+        });
+        setHtml += '</div></div>';
+
+        setHtml += '<div><div class="text-[11px] text-white/50 font-medium mb-1">畫面來源</div><div class="flex flex-wrap gap-1">';
+        state.tracks.forEach(t => {
+          const active = t.id === state.videoTrackId;
+          setHtml += `<button type="button" data-yt-video="${t.id}" class="px-2 py-1 rounded-md text-[11px] border ${active ? 'bg-sky-500/30 border-sky-400 text-sky-200 font-semibold' : 'bg-white/5 border-white/10 text-white/80 hover:bg-white/15'}">${escapeHtml(t.label)}</button>`;
+        });
+        setHtml += '</div></div>';
+
+        const activeV = state.tracks.find(t => t.id === state.videoTrackId);
+        if (activeV && activeV.files.length) {
+          setHtml += '<div><div class="text-[11px] text-white/50 font-medium mb-1">影像畫質</div><div class="flex flex-wrap gap-1">';
+          activeV.files.forEach(f => {
+            const active = f.label === state.selectedResolution;
+            setHtml += `<button type="button" data-yt-res="${escapeHtml(f.label)}" class="px-2 py-1 rounded-md text-[11px] tabular-nums border ${active ? 'bg-white/25 border-white/50 text-white font-semibold' : 'bg-white/5 border-white/10 text-white/80 hover:bg-white/15'}">${escapeHtml(f.label)}</button>`;
+          });
+          setHtml += '</div></div>';
+        }
+        el.ytSettingsMenu.innerHTML = setHtml;
+      }
+
+      function closeYtMenus() {
+        el.ytCcMenu.classList.add('hidden');
+        el.ytSettingsMenu.classList.add('hidden');
+        el.ytCcBtn.setAttribute('aria-expanded', 'false');
+        el.ytSettingsBtn.setAttribute('aria-expanded', 'false');
+      }
+
+      el.ytCcBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const willOpen = el.ytCcMenu.classList.contains('hidden');
+        closeYtMenus();
+        if (willOpen) {
+          renderYtMenus();
+          el.ytCcMenu.classList.remove('hidden');
+          el.ytCcBtn.setAttribute('aria-expanded', 'true');
+        }
+      });
+
+      el.ytSettingsBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const willOpen = el.ytSettingsMenu.classList.contains('hidden');
+        closeYtMenus();
+        if (willOpen) {
+          renderYtMenus();
+          el.ytSettingsMenu.classList.remove('hidden');
+          el.ytSettingsBtn.setAttribute('aria-expanded', 'true');
+        }
+      });
+
+      el.ytCcMenu.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const btn = e.target.closest('[data-yt-sub]');
+        if (!btn) return;
+        state.subTrackId = btn.dataset.ytSub;
+        renderMixerPills();
+        applyPlaybackMix(true);
+        closeYtMenus();
+      });
+
+      el.ytSettingsMenu.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const aBtn = e.target.closest('[data-yt-audio]');
+        if (aBtn) {
+          state.audioTrackId = Number(aBtn.dataset.ytAudio);
+          renderMixerPills();
+          applyPlaybackMix(true);
+          return;
+        }
+        const vBtn = e.target.closest('[data-yt-video]');
+        if (vBtn) {
+          state.videoTrackId = Number(vBtn.dataset.ytVideo);
+          renderMixerPills();
+          applyPlaybackMix(true);
+          return;
+        }
+        const rBtn = e.target.closest('[data-yt-res]');
+        if (rBtn) {
+          state.selectedResolution = rBtn.dataset.ytRes;
+          renderMixerPills();
+          applyPlaybackMix(true);
+        }
+      });
+
+      document.addEventListener('click', () => closeYtMenus());
+
+      el.ytMuteBtn.addEventListener('click', () => {
+        userMuted = !userMuted;
+        syncEffectiveVolume();
+      });
+      el.ytVolume.addEventListener('input', () => {
+        userVolume = Number(el.ytVolume.value);
+        userMuted = userVolume === 0;
+        syncEffectiveVolume();
+      });
+
+      // 雙擊畫面左右側快退／快進 10 秒
+      el.mainVideo.addEventListener('dblclick', (e) => {
+        if (!el.mainVideo.src) return;
+        const rect = el.mainVideo.getBoundingClientRect();
+        const isLeft = (e.clientX - rect.left) < rect.width / 2;
+        seekBy(isLeft ? -10 : 10);
+      });
+
+      // Extra YouTube keyboard shortcuts: Space/K (play/pause), M (mute), C (subtitles), F (fullscreen)
+      document.addEventListener('keydown', (e) => {
+        if (e.metaKey || e.ctrlKey || e.altKey) return;
+        const tag = document.activeElement?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+        if (el.tutorialDialog?.open) return;
+        if (e.key === ' ' || e.key === 'k' || e.key === 'K') {
+          if (!el.mainVideo.src) return;
+          e.preventDefault();
+          togglePlayPause();
+        } else if (e.key === 'm' || e.key === 'M') {
+          userMuted = !userMuted;
+          syncEffectiveVolume();
+        } else if (e.key === 'f' || e.key === 'F') {
+          if (el.mainVideo.src) toggleStageFullscreen();
+        } else if (e.key === 'c' || e.key === 'C') {
+          if (!state.tracks.length) return;
+          if (state.subTrackId !== 'none') {
+            state.subTrackId = 'none';
+          } else {
+            const firstSub = state.tracks.find(t => t.subtitleUrl);
+            if (firstSub) state.subTrackId = String(firstSub.id);
+          }
+          renderMixerPills();
+          applyPlaybackMix(true);
+        }
+      });
+
+      renderTrackList();
           setStatus('即時串流就緒', 'ready');
           showToast(`已加入：${track.label} — ${track.title}`, 'success');
         } catch (err) {
@@ -1405,7 +1731,8 @@
           const exit = document.exitFullscreen || document.webkitExitFullscreen;
           if (exit) Promise.resolve(exit.call(document)).catch(() => {});
         } else {
-          const target = (typeof el.mainVideo.webkitEnterFullscreen === 'function' || el.mainVideo.requestFullscreen || el.mainVideo.webkitRequestFullscreen) ? el.mainVideo : el.playerStage; const req = target.webkitEnterFullscreen || target.requestFullscreen || target.webkitRequestFullscreen;
+          const target = el.mediaCtrl || el.playerStage;
+          const req = target.requestFullscreen || target.webkitRequestFullscreen;
           if (req) Promise.resolve(req.call(target)).catch(() => {});
         }
       }
@@ -1533,9 +1860,20 @@
         el.audioSync.playbackRate = el.mainVideo.playbackRate;
       });
 
-      el.mainVideo.addEventListener('volumechange', () => {
-        el.audioSync.volume = el.mainVideo.volume;
-      });
+      let userMuted = false;
+      let userVolume = 1;
+      function syncEffectiveVolume() {
+        const separate = isSeparateAudio();
+        el.mainVideo.muted = separate ? true : userMuted;
+        el.mainVideo.volume = userVolume;
+        el.audioSync.muted = userMuted;
+        el.audioSync.volume = userVolume;
+        if (el.ytVolume) el.ytVolume.value = String(userMuted ? 0 : userVolume);
+        if (el.ytMuteBtn) {
+          el.ytMuteBtn.innerHTML = `<i data-lucide="${userMuted || userVolume === 0 ? 'volume-x' : 'volume-2'}" class="w-4 h-4" aria-hidden="true"></i>`;
+          if (window.lucide) window.lucide.createIcons();
+        }
+      }
 
       el.mainVideo.addEventListener('timeupdate', () => {
         const t = el.mainVideo.currentTime;
